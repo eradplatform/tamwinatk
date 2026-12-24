@@ -1,0 +1,245 @@
+# GitHub Actions workflow for testing and building the Universal Grocery ERP monorepo
+name: Universal Grocery ERP CI/CD
+
+# Trigger pipeline on pushes and pull requests targeting main or master branches
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  # Job 1: Install, generate Prisma client, compile TypeScript, and run Jest unit tests for the NestJS backend
+  backend-test-build:
+    # Run on standard Ubuntu Linux runner
+    runs-on: ubuntu-latest
+    steps:
+      # Check out repository source code
+      - uses: actions/checkout@v4
+      # Configure Node.js 22 with npm cache keyed by backend lockfile
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: apps/backend/package-lock.json
+      # Install exact backend dependencies from package-lock.json
+      - name: Install backend dependencies
+        working-directory: apps/backend
+        run: npm ci
+      # Generate Prisma Client types from prisma/schema.prisma
+      - name: Generate Prisma client
+        working-directory: apps/backend
+        run: npx prisma generate
+      # Compile NestJS TypeScript source into dist/
+      - name: Build NestJS backend
+        working-directory: apps/backend
+        run: npm run build
+      # Execute all Jest unit test suites
+      - name: Run Jest unit tests
+        working-directory: apps/backend
+        run: npm test
+
+  # Job 2: Install Flutter packages, run Drift codegen, analyze static types, and run Dart/Flutter tests
+  flutter-test:
+    # Run on standard Ubuntu Linux runner
+    runs-on: ubuntu-latest
+    steps:
+      # Check out repository source code
+      - uses: actions/checkout@v4
+      # Install latest stable Flutter SDK
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      # Resolve and download pubspec.yaml packages
+      - name: Install Flutter dependencies
+        working-directory: apps/flutter_app
+        run: flutter pub get
+      # Generate Drift database code (*.g.dart) and Riverpod/l10n artifacts
+      - name: Run Drift code generation
+        working-directory: apps/flutter_app
+        run: dart run build_runner build --delete-conflicting-outputs
+      # Verify zero lint or static analysis errors
+      - name: Analyze Flutter code
+        working-directory: apps/flutter_app
+        run: flutter analyze
+      # Execute unit and widget tests
+      - name: Run Flutter tests
+        working-directory: apps/flutter_app
+        run: flutter test
+
+  # Job 3: Produce release executable bundle for Windows Desktop
+  build-windows:
+    # Wait for Flutter tests to pass before building platform binaries
+    needs: flutter-test
+    # Windows runner is required to compile native Win32/C++ Flutter desktop targets
+    runs-on: windows-latest
+    steps:
+      # Check out repository source code
+      - uses: actions/checkout@v4
+      # Install stable Flutter SDK on Windows
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      # Restore packages, generate Drift code, and compile Windows release executable
+      - working-directory: apps/flutter_app
+        shell: pwsh
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          $defs = @()
+          if ("${{ vars.ERAD_BASE_URL }}") { $defs += "--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}" }
+          if ("${{ vars.GROCERY_API_BASE_URL }}") { $defs += "--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}" }
+          flutter build windows --release @defs
+          Get-ChildItem "build/windows/x64/runner/Release" -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([System.IO.Path]::GetFileName($_.Path))" } | Out-File -Encoding utf8 "build/windows/x64/runner/Release/SHA256SUMS.txt"
+      # Upload Windows release folder as a downloadable workflow artifact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: apps/flutter_app/build/windows/x64/runner/Release
+
+  # Job 4: Produce release APK and AAB packages for Android devices and tablets
+  build-android:
+    # Wait for Flutter tests to pass
+    needs: flutter-test
+    runs-on: ubuntu-latest
+    steps:
+      # Check out repository source code
+      - uses: actions/checkout@v4
+      # Set up JDK 17 required by Android Gradle build tools
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      # Install stable Flutter SDK
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      # Restore packages, run codegen, and build both APK and Play Store AAB
+      - working-directory: apps/flutter_app
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          DEFS=()
+          if [ -n "${{ vars.ERAD_BASE_URL }}" ]; then DEFS+=("--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}"); fi
+          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
+          flutter build apk --release "${DEFS[@]}"
+          flutter build appbundle --release "${DEFS[@]}"
+          (cd build/app/outputs/flutter-apk && sha256sum app-release.apk) > build/app/outputs/flutter-apk/SHA256SUMS.txt
+          (cd build/app/outputs/bundle/release && sha256sum app-release.aab) >> build/app/outputs/flutter-apk/SHA256SUMS.txt
+      # Upload Android APK and AAB artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: |
+            apps/flutter_app/build/app/outputs/flutter-apk/app-release.apk
+            apps/flutter_app/build/app/outputs/flutter-apk/SHA256SUMS.txt
+            apps/flutter_app/build/app/outputs/bundle/release/app-release.aab
+
+  # Job 5: Verify iOS release compilation (unsigned for CI without Apple provisioning profile)
+  build-ios:
+    # Wait for Flutter tests to pass
+    needs: flutter-test
+    # macOS runner is required for Xcode / CocoaPods / iOS compilation
+    runs-on: macos-latest
+    steps:
+      # Check out repository source code
+      - uses: actions/checkout@v4
+      # Install stable Flutter SDK
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      # Restore packages, run codegen, build unsigned iOS release bundle, and package unsigned IPA
+      - working-directory: apps/flutter_app
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          DEFS=()
+          if [ -n "${{ vars.ERAD_BASE_URL }}" ]; then DEFS+=("--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}"); fi
+          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
+          flutter build ios --release --no-codesign "${DEFS[@]}"
+          mkdir -p build/ios/ipa-unsigned/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa-unsigned/Payload/
+          (cd build/ios/ipa-unsigned && zip -qr grocery-ios-unsigned.ipa Payload && shasum -a 256 grocery-ios-unsigned.ipa > SHA256SUMS.txt)
+      # Upload unsigned iOS IPA artifact (requires Apple signing before App Store / device install)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-release
+          path: |
+            apps/flutter_app/build/ios/ipa-unsigned/grocery-ios-unsigned.ipa
+            apps/flutter_app/build/ios/ipa-unsigned/SHA256SUMS.txt
+
+  # Job 5b: Produce Linux Desktop release bundle
+  build-linux:
+    needs: flutter-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsqlite3-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      - working-directory: apps/flutter_app
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          DEFS=()
+          if [ -n "${{ vars.ERAD_BASE_URL }}" ]; then DEFS+=("--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}"); fi
+          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
+          flutter build linux --release "${DEFS[@]}"
+          (cd build/linux/x64/release/bundle && tar -czf ../grocery-linux-x64.tar.gz . && cd .. && sha256sum grocery-linux-x64.tar.gz > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: |
+            apps/flutter_app/build/linux/x64/release/grocery-linux-x64.tar.gz
+            apps/flutter_app/build/linux/x64/release/SHA256SUMS.txt
+
+  # Job 6: Produce static production bundle for Web browsers
+  build-web:
+    # Wait for Flutter tests to pass
+    needs: flutter-test
+    runs-on: ubuntu-latest
+    steps:
+      # Check out repository source code
+      - uses: actions/checkout@v4
+      # Install stable Flutter SDK
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      # Restore packages, run codegen, and compile Flutter Web release bundle
+      - working-directory: apps/flutter_app
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          DEFS=()
+          if [ -n "${{ vars.ERAD_BASE_URL }}" ]; then DEFS+=("--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}"); fi
+          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
+          flutter build web --release "${DEFS[@]}"
+          (cd build/web && sha256sum index.html main.dart.js sqlite3.wasm drift_worker.js flutter_service_worker.js > SHA256SUMS.txt)
+      # Upload compiled web static assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-release
+          path: apps/flutter_app/build/web
+
+  # Job 7: Validate Docker Compose syntax and verify backend container image builds cleanly
+  docker-verify:
+    runs-on: ubuntu-latest
+    steps:
+      # Check out repository source code
+      - uses: actions/checkout@v4
+      # Validate Compose YAML syntax and service definitions without starting containers
+      - name: Validate Docker Compose config
+        run: docker compose -f docker/docker-compose.yml config -q
+      # Build backend Docker image using multi-stage Dockerfile
+      - name: Build backend Docker image
+        run: docker build -t grocery-erp-backend:ci apps/backend

@@ -1,0 +1,20 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="tealGrad" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#14B8A6"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="58" fill="url(#tealGrad)"/>
+  <path d="M112 106 C96 74, 108 46, 136 48 C154 50, 152 84, 128 106 Z" fill="#4ADE80"/>
+  <circle cx="156" cy="74" r="16" fill="#22C55E"/>
+  <path d="M46 68 H70 L90 162 H182" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M76 102 H198 L182 148 H88 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round"/>
+  <line x1="108" y1="114" x2="112" y2="136" stroke="#0D9488" stroke-width="7" stroke-linecap="round"/>
+  <line x1="136" y1="114" x2="136" y2="136" stroke="#0D9488" stroke-width="7" stroke-linecap="round"/>
+  <line x1="164" y1="114" x2="158" y2="136" stroke="#0D9488" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="98" cy="186" r="14" fill="#FFFFFF"/>
+  <circle cx="98" cy="186" r="5" fill="#4ADE80"/>
+  <circle cx="170" cy="186" r="14" fill="#FFFFFF"/>
+  <circle cx="170" cy="186" r="5" fill="#4ADE80"/>
+</svg>

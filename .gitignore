@@ -1,0 +1,31 @@
+# Node / NestJS
+node_modules/
+dist/
+.env
+.env.*
+!.env*.example
+*.log
+
+# Keystores & Secrets
+*.jks
+*.keystore
+*.pem
+*.key
+
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+*.iml
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Backups & Data
+backups/
+pgdata/

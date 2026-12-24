@@ -1,0 +1,19 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220" fill="none">
+  <defs>
+    <linearGradient id="tealGrad2" x1="520" y1="20" x2="700" y2="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#14B8A6"/>
+    </linearGradient>
+  </defs>
+  <rect x="520" y="20" width="180" height="180" rx="42" fill="url(#tealGrad2)"/>
+  <g transform="translate(520,20) scale(0.703125)">
+    <path d="M112 106 C96 74, 108 46, 136 48 C154 50, 152 84, 128 106 Z" fill="#4ADE80"/>
+    <circle cx="156" cy="74" r="16" fill="#22C55E"/>
+    <path d="M46 68 H70 L90 162 H182" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M76 102 H198 L182 148 H88 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round"/>
+    <circle cx="98" cy="186" r="14" fill="#FFFFFF"/>
+    <circle cx="170" cy="186" r="14" fill="#FFFFFF"/>
+  </g>
+  <text x="492" y="106" text-anchor="end" direction="rtl" font-family="Tahoma, Segoe UI, Arial, sans-serif" font-size="68" font-weight="700" fill="#FFFFFF">تمويناتك</text>
+  <text x="492" y="156" text-anchor="end" direction="rtl" font-family="Tahoma, Segoe UI, Arial, sans-serif" font-size="26" font-weight="500" fill="#5EEAD4">كل احتياجاتك .. في مكان واحد</text>
+</svg>

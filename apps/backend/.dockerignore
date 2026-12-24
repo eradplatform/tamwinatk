@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.env
+.env.*
+!.env.example
+!.env.production.example
+*.pem
+*.key
+coverage
+test
+src/**/*.spec.ts

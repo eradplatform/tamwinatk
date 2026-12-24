@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "grocery",
+  "name": "Universal Grocery ERP",
+  "nameAr": "تمويناتك",
+  "version": "1.0.0",
+  "category": "retail",
+  "description": "Offline-first multi-branch POS, sales, inventory, purchasing, and accounting system for grocery stores.",
+  "descriptionAr": "نظام نقاط بيع ومخزون ومشتريات ومحاسبة يعمل دون اتصال للمتاجر والبقالات.",
+  "platforms": {
+    "web": true,
+    "android": true,
+    "windows": true,
+    "linux": false,
+    "macos": false
+  },
+  "components": [
+    "pos",
+    "sales",
+    "inventory",
+    "purchasing",
+    "customers",
+    "accounting",
+    "reports"
+  ],
+  "screenshots": []
+}

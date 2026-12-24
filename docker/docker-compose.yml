@@ -1,0 +1,79 @@
+# Docker Compose stack for Universal Grocery ERP (PostgreSQL + NestJS Backend + Nginx)
+services:
+  # Primary relational database service storing all multi-branch ERP data
+  postgres:
+    # Lightweight Alpine-based PostgreSQL 16 image
+    image: postgres:16-alpine
+    # Fixed container name for backup/restore scripts and local management
+    container_name: grocery_erp_postgres
+    # Automatically restart unless explicitly stopped
+    restart: unless-stopped
+    # Database credentials and schema name (with local dev defaults)
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-grocery_erp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-grocery_erp_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-grocery_erp}
+    # Expose PostgreSQL port to host for Prisma CLI and local tools
+    ports:
+      - "5432:5432"
+    # Persist database files, backup snapshots, and mount read-only maintenance scripts
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../backups:/backups
+      - ./scripts:/scripts:ro
+    # Wait until PostgreSQL accepts connections before starting backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-grocery_erp} -d ${POSTGRES_DB:-grocery_erp}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Centralized NestJS REST API and Sync Engine service
+  backend:
+    # Build image from apps/backend/Dockerfile
+    build:
+      context: ../apps/backend
+      dockerfile: Dockerfile
+    container_name: grocery_erp_backend
+    restart: unless-stopped
+    # Start backend only after PostgreSQL passes healthcheck
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Runtime configuration injected into NestJS process
+    environment:
+      PORT: 3000
+      NODE_ENV: ${NODE_ENV:-production}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-grocery_erp}:${POSTGRES_PASSWORD:-grocery_erp_secret}@postgres:5432/${POSTGRES_DB:-grocery_erp}?schema=public
+      JWT_SECRET: ${JWT_SECRET:-change_me_super_secret_jwt_key_min_32_chars}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change_me_super_secret_refresh_key_min_32_chars}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+    # Expose API port directly for local debugging and Swagger docs
+    ports:
+      - "3000:3000"
+    # Poll NestJS liveness endpoint to verify API readiness
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # Edge reverse proxy routing HTTP traffic to the backend API
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: grocery_erp_nginx
+    restart: unless-stopped
+    # Ensure backend container exists before Nginx starts proxying
+    depends_on:
+      - backend
+    # Listen on standard HTTP port 80
+    ports:
+      - "80:80"
+    # Mount custom Nginx routing configuration as read-only
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+# Named volume for durable PostgreSQL storage across container restarts
+volumes:
+  pgdata:
