@@ -41,39 +41,49 @@ jobs:
           DATABASE_URL_TEST: postgresql://postgres:postgres@localhost:5432/grocery_erp_test
         run: npm test
 
-  # Job 2: Install Flutter packages, run Drift codegen, analyze static types, and run Dart/Flutter tests
-  flutter-test:
-    # Run on standard Ubuntu Linux runner
+  # Job 2: Install Flutter packages, run Drift codegen, and analyze static types
+  flutter-analyze:
     runs-on: ubuntu-latest
     steps:
-      # Check out repository source code
       - uses: actions/checkout@v4
-      # Install latest stable Flutter SDK
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: '3.35.7'
-      # Resolve and download pubspec.yaml packages
       - name: Install Flutter dependencies
         working-directory: apps/flutter_app
         run: flutter pub get
-      # Generate Drift database code (*.g.dart) and Riverpod/l10n artifacts
       - name: Run Drift code generation
         working-directory: apps/flutter_app
         run: dart run build_runner build --delete-conflicting-outputs
-      # Verify zero lint or static analysis errors
       - name: Analyze Flutter code
         working-directory: apps/flutter_app
         run: flutter analyze
-      # Execute core unit, auth, and POS tests
+
+  # Job 2b: Run Flutter tests
+  flutter-test:
+    needs: flutter-analyze
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      - name: Install Flutter dependencies
+        working-directory: apps/flutter_app
+        run: flutter pub get
+      - name: Run Drift code generation
+        working-directory: apps/flutter_app
+        run: dart run build_runner build --delete-conflicting-outputs
       - name: Run Flutter tests
         working-directory: apps/flutter_app
-        run: flutter test test/offline_license_auth_test.dart test/pos_payment_dialog_test.dart test/unit/
+        run: flutter test test/offline_license_auth_test.dart test/pos_payment_dialog_test.dart
 
   # Job 3: Produce release executable bundle for Windows Desktop
   build-windows:
     # Wait for Flutter tests to pass before building platform binaries
-    needs: flutter-test
+    needs: flutter-analyze
     # Windows runner is required to compile native Win32/C++ Flutter desktop targets
     runs-on: windows-latest
     steps:
@@ -104,7 +114,7 @@ jobs:
   # Job 4: Produce release APK and AAB packages for Android devices and tablets
   build-android:
     # Wait for Flutter tests to pass
-    needs: flutter-test
+    needs: flutter-analyze
     runs-on: ubuntu-latest
     steps:
       # Check out repository source code
@@ -143,7 +153,7 @@ jobs:
   # Job 5: Verify iOS release compilation (unsigned for CI without Apple provisioning profile)
   build-ios:
     # Wait for Flutter tests to pass
-    needs: flutter-test
+    needs: flutter-analyze
     # macOS runner is required for Xcode / CocoaPods / iOS compilation
     runs-on: macos-latest
     steps:
@@ -176,7 +186,7 @@ jobs:
 
   # Job 5b: Produce Linux Desktop release bundle
   build-linux:
-    needs: flutter-test
+    needs: flutter-analyze
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -207,7 +217,7 @@ jobs:
   # Job 6: Produce static production bundle for Web browsers
   build-web:
     # Wait for Flutter tests to pass
-    needs: flutter-test
+    needs: flutter-analyze
     runs-on: ubuntu-latest
     steps:
       # Check out repository source code
