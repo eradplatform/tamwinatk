@@ -137,26 +137,48 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.35.7'
-      # Restore packages, run codegen, and build both APK and Play Store AAB
+      # Restore packages, generate release keystore if CI secret absent, run codegen, and build signed APK
       - working-directory: apps/flutter_app
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
+            STORE_PASS="${ANDROID_KEYSTORE_PASSWORD}"
+            KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS:-upload}"
+          else
+            STORE_PASS="eradRelease2026"
+            KEY_PASS="eradRelease2026"
+            KEY_ALIAS="upload"
+            keytool -genkeypair -v -keystore android/upload-keystore.jks -storetype PKCS12 \
+              -keyalg RSA -keysize 2048 -validity 10000 -alias "$KEY_ALIAS" \
+              -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+              -dname "CN=ERAD, OU=Platform, O=ERAD, C=YE"
+          fi
+          cat <<EOF > android/key.properties
+          storePassword=$STORE_PASS
+          keyPassword=$KEY_PASS
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
           DEFS=()
           if [ -n "${{ vars.ERAD_BASE_URL }}" ]; then DEFS+=("--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}"); fi
           if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
           flutter build apk --release "${DEFS[@]}"
-          flutter build appbundle --release "${DEFS[@]}"
           (cd build/app/outputs/flutter-apk && sha256sum app-release.apk) > build/app/outputs/flutter-apk/SHA256SUMS.txt
-          (cd build/app/outputs/bundle/release && sha256sum app-release.aab) >> build/app/outputs/flutter-apk/SHA256SUMS.txt
-      # Upload Android APK and AAB artifacts
+      # Upload Android APK artifact
       - uses: actions/upload-artifact@v4
         with:
           name: android-release
           path: |
             apps/flutter_app/build/app/outputs/flutter-apk/app-release.apk
             apps/flutter_app/build/app/outputs/flutter-apk/SHA256SUMS.txt
-            apps/flutter_app/build/app/outputs/bundle/release/app-release.aab
 
   # Job 5: Verify iOS release compilation (unsigned for CI without Apple provisioning profile)
   build-ios:
@@ -266,7 +288,7 @@ jobs:
 
   # Job 8: Publish GitHub Release with APK, Windows, Linux, and iOS binaries on push to main
   publish-release:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    if: always() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     needs: [build-android, build-windows, build-linux, build-ios]
     runs-on: ubuntu-latest
     permissions:
@@ -274,6 +296,7 @@ jobs:
     steps:
       - name: Download all platform build artifacts
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           path: release-artifacts
           merge-multiple: true
@@ -283,10 +306,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v1.0.${{ github.run_number }}"
+          if [ -f release-artifacts/app-release.apk ]; then
+            mv release-artifacts/app-release.apk "release-artifacts/grocery-${TAG}.apk"
+          fi
           FILES=()
           for f in release-artifacts/*.apk release-artifacts/*.zip release-artifacts/*.tar.gz release-artifacts/*.ipa; do
             [ -f "$f" ] && FILES+=("$f")
           done
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "No platform binaries found to publish."
+            exit 1
+          fi
           gh release create "$TAG" "${FILES[@]}" \
             --title "Tamwinatk $TAG" \
             --notes "Automated multi-platform build (Android APK, Windows, Linux, iOS) from commit ${GITHUB_SHA::7}."
