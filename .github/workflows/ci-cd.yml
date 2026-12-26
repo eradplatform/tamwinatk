@@ -184,8 +184,8 @@ jobs:
   build-ios:
     # Wait for Flutter tests to pass
     needs: flutter-analyze
-    # macOS runner is required for Xcode / CocoaPods / iOS compilation
-    runs-on: macos-latest
+    # Intel macOS runner avoids Apple Silicon capacity queues on free runners
+    runs-on: macos-15-intel
     steps:
       # Check out repository source code
       - uses: actions/checkout@v4
@@ -286,15 +286,15 @@ jobs:
       - name: Build backend Docker image
         run: docker build -t grocery-erp-backend:ci apps/backend
 
-  # Job 8: Publish GitHub Release with APK, Windows, Linux, and iOS binaries on push to main
+  # Job 8: Publish GitHub Release with APK, Windows, and Linux binaries on push to main
   publish-release:
     if: always() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-    needs: [build-android, build-windows, build-linux, build-ios]
+    needs: [build-android, build-windows, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download all platform build artifacts
+      - name: Download platform build artifacts
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
@@ -317,6 +317,46 @@ jobs:
             echo "No platform binaries found to publish."
             exit 1
           fi
-          gh release create "$TAG" "${FILES[@]}" \
-            --title "Tamwinatk $TAG" \
-            --notes "Automated multi-platform build (Android APK, Windows, Linux, iOS) from commit ${GITHUB_SHA::7}."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "${FILES[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Tamwinatk $TAG" \
+              --notes "Automated multi-platform build (Android APK, Windows, Linux, iOS) from commit ${GITHUB_SHA::7}."
+          fi
+
+  # Job 9: Attach iOS IPA to the GitHub Release once macOS build finishes
+  publish-ios-release:
+    if: always() && needs.build-ios.result == 'success' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: [publish-release, build-ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download iOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-unsigned-release
+          path: ios-artifacts
+
+      - name: Attach iOS IPA to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          IPA="ios-artifacts/grocery-ios-unsigned.ipa"
+          if [ ! -f "$IPA" ]; then
+            echo "Missing iOS IPA artifact"
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$IPA" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Tamwinatk $TAG" \
+              --notes "Automated iOS build from commit ${GITHUB_SHA::7}."
+          fi
