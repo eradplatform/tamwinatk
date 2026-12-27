@@ -358,6 +358,55 @@ jobs:
               --notes "Automated multi-platform build (Android APK, Windows EXE Installer, Linux, iOS) from commit ${GITHUB_SHA::7}."
           fi
 
+      - name: Auto-sync and publish release on ERAD Platform
+        env:
+          ERAD_ORIGIN: https://erad.dpdns.org
+          ERAD_ADMIN_EMAIL: ${{ secrets.ERAD_ADMIN_EMAIL }}
+          ERAD_ADMIN_PASSWORD: ${{ secrets.ERAD_ADMIN_PASSWORD }}
+          RELEASE_VERSION: 1.0.${{ github.run_number }}
+        run: |
+          if [ -z "$ERAD_ADMIN_EMAIL" ] || [ -z "$ERAD_ADMIN_PASSWORD" ]; then
+            echo "ERAD admin secrets not configured; relying on webhook/manual review."
+            exit 0
+          fi
+          node - <<'NODE'
+          async function main() {
+            const origin = process.env.ERAD_ORIGIN;
+            const version = process.env.RELEASE_VERSION;
+            const loginRes = await fetch(`${origin}/api/auth/sign-in/email`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Origin: origin },
+              body: JSON.stringify({
+                email: process.env.ERAD_ADMIN_EMAIL,
+                password: process.env.ERAD_ADMIN_PASSWORD,
+              }),
+            });
+            if (!loginRes.ok) throw new Error(`ERAD sign-in failed (${loginRes.status})`);
+            const cookies = (loginRes.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
+            if (!cookies) throw new Error("ERAD sign-in returned no session cookies");
+
+            const syncRes = await fetch(`${origin}/api/platform/github/releases/sync`, {
+              method: "POST",
+              headers: { Cookie: cookies, "Content-Type": "application/json", Origin: origin },
+              body: JSON.stringify({ slug: "grocery" }),
+            });
+            if (!syncRes.ok) throw new Error(`ERAD sync failed (${syncRes.status})`);
+            const syncJson = await syncRes.json();
+            const rel = (syncJson.data?.releases || []).find((r) => r.slug === "grocery" && r.version === version);
+            if (!rel) throw new Error(`Release grocery@${version} not returned after sync`);
+
+            if (rel.status !== "verified") {
+              const appRes = await fetch(`${origin}/api/platform/github/releases/${rel.id}/approve`, {
+                method: "POST",
+                headers: { Cookie: cookies, Origin: origin },
+              });
+              if (!appRes.ok) throw new Error(`ERAD approve failed (${appRes.status})`);
+            }
+            console.log(`Published grocery v${version} (${rel.artifacts?.length ?? 0} artifacts) live on ${origin}/systems/grocery`);
+          }
+          main().catch((e) => { console.error(e.message); process.exit(1); });
+          NODE
+
   # Job 9: Attach iOS IPA to the GitHub Release once macOS build finishes
   publish-ios-release:
     if: always() && needs.build-ios.result == 'success' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
@@ -384,6 +433,8 @@ jobs:
           fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --notes "Automated multi-platform build (Android APK, Windows EXE Installer, Linux, iOS IPA) from commit ${GITHUB_SHA::7}."
           else
             gh release create "$TAG" "$IPA" \
               --repo "$GITHUB_REPOSITORY" \
@@ -391,3 +442,77 @@ jobs:
               --title "Tamwinatk $TAG" \
               --notes "Automated iOS build from commit ${GITHUB_SHA::7}."
           fi
+
+      - name: Sync iOS IPA into live ERAD release
+        env:
+          ERAD_ORIGIN: https://erad.dpdns.org
+          ERAD_ADMIN_EMAIL: ${{ secrets.ERAD_ADMIN_EMAIL }}
+          ERAD_ADMIN_PASSWORD: ${{ secrets.ERAD_ADMIN_PASSWORD }}
+        run: |
+          if [ -z "$ERAD_ADMIN_EMAIL" ] || [ -z "$ERAD_ADMIN_PASSWORD" ]; then
+            exit 0
+          fi
+          node - <<'NODE'
+          async function main() {
+            const origin = process.env.ERAD_ORIGIN;
+            const loginRes = await fetch(`${origin}/api/auth/sign-in/email`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Origin: origin },
+              body: JSON.stringify({
+                email: process.env.ERAD_ADMIN_EMAIL,
+                password: process.env.ERAD_ADMIN_PASSWORD,
+              }),
+            });
+            if (!loginRes.ok) throw new Error(`ERAD sign-in failed (${loginRes.status})`);
+            const cookies = (loginRes.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
+            const syncRes = await fetch(`${origin}/api/platform/github/releases/sync`, {
+              method: "POST",
+              headers: { Cookie: cookies, "Content-Type": "application/json", Origin: origin },
+              body: JSON.stringify({ slug: "grocery" }),
+            });
+            if (!syncRes.ok) throw new Error(`ERAD iOS sync failed (${syncRes.status})`);
+            console.log("Synced iOS IPA artifact into live ERAD release.");
+          }
+          main().catch((e) => { console.error(e.message); process.exit(1); });
+          NODE
+
+  # Job 10: Auto-deploy updated Flutter Web bundle to Cloudflare (grocery.erad.dpdns.org) when secret is set
+  deploy-web:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: [build-web]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download web build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: web-release
+          path: web-dist
+
+      - name: Deploy to Cloudflare Workers Static Assets (grocery.erad.dpdns.org)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "CLOUDFLARE_API_TOKEN secret not configured; skipping automatic web deploy."
+            exit 0
+          fi
+          ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-2ce8e4c5955f777d65dc4a43a3d57d42}"
+          cat <<EOF > wrangler.grocery-web.jsonc
+          {
+            "name": "erad-grocery-web",
+            "account_id": "$ACCOUNT_ID",
+            "compatibility_date": "2026-12-01",
+            "assets": {
+              "directory": "./web-dist",
+              "not_found_handling": "single-page-application"
+            },
+            "routes": [
+              {
+                "pattern": "grocery.erad.dpdns.org",
+                "custom_domain": true
+              }
+            ]
+          }
+          EOF
+          npx --yes wrangler@4 deploy --config wrangler.grocery-web.jsonc
