@@ -97,7 +97,7 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.35.7'
-      # Restore packages, generate Drift code, and compile Windows release executable
+      # Restore packages, generate Drift code, compile Windows release, and package Inno Setup EXE installer
       - working-directory: apps/flutter_app
         shell: pwsh
         run: |
@@ -108,15 +108,34 @@ jobs:
           if ("${{ vars.ERAD_BASE_URL }}") { $defs += "--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}" }
           if ("${{ vars.GROCERY_API_BASE_URL }}") { $defs += "--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}" }
           flutter build windows --release @defs
-          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "build/windows/x64/runner/grocery-windows-x64.zip" -Force
-          $hash = (Get-FileHash "build/windows/x64/runner/grocery-windows-x64.zip" -Algorithm SHA256).Hash.ToLower()
-          "$hash  grocery-windows-x64.zip" | Out-File -Encoding utf8 "build/windows/x64/runner/SHA256SUMS.txt"
-      # Upload Windows release archive as a downloadable workflow artifact
+
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
+          }
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup compiler (ISCC.exe) not found."
+          }
+
+          $appVersion = "1.0.${{ github.run_number }}"
+          & $iscc "/DMyAppVersion=$appVersion" "windows\installer\grocery_setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+
+          $installer = "build/windows/x64/runner/grocery-windows-x64-setup.exe"
+          if (-not (Test-Path $installer)) { throw "Expected installer not found at $installer" }
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
+          "$hash  grocery-windows-x64-setup.exe" | Out-File -Encoding utf8 "build/windows/x64/runner/SHA256SUMS.txt"
+      # Upload Windows EXE installer as a downloadable workflow artifact
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release
           path: |
-            apps/flutter_app/build/windows/x64/runner/grocery-windows-x64.zip
+            apps/flutter_app/build/windows/x64/runner/grocery-windows-x64-setup.exe
             apps/flutter_app/build/windows/x64/runner/SHA256SUMS.txt
 
   # Job 4: Produce release APK and AAB packages for Android devices and tablets
@@ -170,7 +189,16 @@ jobs:
           DEFS=()
           if [ -n "${{ vars.ERAD_BASE_URL }}" ]; then DEFS+=("--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}"); fi
           if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
-          flutter build apk --release "${DEFS[@]}"
+          for attempt in 1 2 3; do
+            if flutter build apk --release "${DEFS[@]}"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "Android APK build attempt $attempt failed (e.g. Maven rate limit); retrying in 20s..."
+            sleep 20
+          done
           (cd build/app/outputs/flutter-apk && sha256sum app-release.apk) > build/app/outputs/flutter-apk/SHA256SUMS.txt
       # Upload Android APK artifact
       - uses: actions/upload-artifact@v4
@@ -309,8 +337,11 @@ jobs:
           if [ -f release-artifacts/app-release.apk ]; then
             mv release-artifacts/app-release.apk "release-artifacts/grocery-${TAG}.apk"
           fi
+          if [ -f release-artifacts/grocery-windows-x64-setup.exe ]; then
+            mv release-artifacts/grocery-windows-x64-setup.exe "release-artifacts/grocery-${TAG}-windows-setup.exe"
+          fi
           FILES=()
-          for f in release-artifacts/*.apk release-artifacts/*.zip release-artifacts/*.tar.gz release-artifacts/*.ipa; do
+          for f in release-artifacts/*.apk release-artifacts/*.exe release-artifacts/*.msi release-artifacts/*.tar.gz release-artifacts/*.ipa; do
             [ -f "$f" ] && FILES+=("$f")
           done
           if [ "${#FILES[@]}" -eq 0 ]; then
@@ -324,7 +355,7 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
               --title "Tamwinatk $TAG" \
-              --notes "Automated multi-platform build (Android APK, Windows, Linux, iOS) from commit ${GITHUB_SHA::7}."
+              --notes "Automated multi-platform build (Android APK, Windows EXE Installer, Linux, iOS) from commit ${GITHUB_SHA::7}."
           fi
 
   # Job 9: Attach iOS IPA to the GitHub Release once macOS build finishes
