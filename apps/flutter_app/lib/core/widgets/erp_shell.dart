@@ -685,8 +685,15 @@ class _TopNavBar extends ConsumerWidget {
 
     // Keep the bar colour behind the status bar, and its content below it.
     final compactConstraints =
-        isMobile ? const BoxConstraints(minWidth: 34, minHeight: 34) : null;
+        isMobile ? const BoxConstraints(minWidth: 32, minHeight: 32) : null;
     final compactPadding = isMobile ? EdgeInsets.zero : null;
+    final compactIconStyle = isMobile
+        ? IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: const Size(32, 32),
+            padding: EdgeInsets.zero,
+          )
+        : null;
 
     return Container(
       height: (isMobile ? 56 : 60) + topInset,
@@ -711,6 +718,7 @@ class _TopNavBar extends ConsumerWidget {
           else
             Builder(
               builder: (ctx) => IconButton(
+                style: compactIconStyle,
                 padding: compactPadding,
                 constraints: compactConstraints,
                 icon: const Icon(Icons.menu, size: 20),
@@ -832,6 +840,7 @@ class _TopNavBar extends ConsumerWidget {
           else ...[
             const Spacer(),
             IconButton(
+              style: compactIconStyle,
               padding: compactPadding,
               constraints: compactConstraints,
               tooltip: strings.globalSearchHint,
@@ -904,6 +913,7 @@ class _TopNavBar extends ConsumerWidget {
             ),
           // Notification Center Drawer Trigger
           IconButton(
+            style: compactIconStyle,
             padding: compactPadding,
             constraints: compactConstraints,
             tooltip: strings.notifications,
@@ -932,6 +942,7 @@ class _TopNavBar extends ConsumerWidget {
           ),
           // Live Theme & UI Customize Panel Trigger
           IconButton(
+            style: compactIconStyle,
             padding: compactPadding,
             constraints: compactConstraints,
             tooltip: strings.t('Customize UI', 'تخصيص الواجهة'),
@@ -945,6 +956,7 @@ class _TopNavBar extends ConsumerWidget {
           ),
           // Theme Switcher (Light / Dark) with animated icon transition
           IconButton(
+            style: compactIconStyle,
             padding: compactPadding,
             constraints: compactConstraints,
             tooltip: 'Toggle Theme',
