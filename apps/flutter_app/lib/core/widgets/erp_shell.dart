@@ -261,11 +261,37 @@ class ErpShell extends ConsumerWidget {
                         children: [
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-                            child: TamwinatakBrandMark(
-                              size: 38,
-                              showWordmark: true,
-                              showTagline: true,
-                              onDarkBackground: !isLightSidebar,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                TamwinatakBrandMark(
+                                  size: 38,
+                                  showWordmark: true,
+                                  showTagline: true,
+                                  onDarkBackground: !isLightSidebar,
+                                ),
+                                ref.watch(workspaceInfoProvider).when(
+                                      data: (w) => Padding(
+                                        padding: const EdgeInsets.only(top: 6),
+                                        child: Text(
+                                          strings.isArabic
+                                              ? (w.companyNameAr ?? w.companyName)
+                                              : w.companyName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: isLightSidebar
+                                                ? ErpColors.textSecondaryLight
+                                                : ErpColors.sidebarTextMuted,
+                                          ),
+                                        ),
+                                      ),
+                                      loading: () => const SizedBox.shrink(),
+                                      error: (_, __) => const SizedBox.shrink(),
+                                    ),
+                              ],
                             ),
                           ),
                           Divider(
@@ -303,6 +329,8 @@ class ErpShell extends ConsumerWidget {
                 sections: visibleSections,
                 strings: strings,
               ),
+              if (isMobile)
+                _MobileContextStrip(strings: strings),
               Expanded(
                 child: Row(
                   children: [
@@ -656,12 +684,16 @@ class _TopNavBar extends ConsumerWidget {
         0;
 
     // Keep the bar colour behind the status bar, and its content below it.
+    final compactConstraints =
+        isMobile ? const BoxConstraints(minWidth: 34, minHeight: 34) : null;
+    final compactPadding = isMobile ? EdgeInsets.zero : null;
+
     return Container(
-      height: 60 + topInset,
+      height: (isMobile ? 56 : 60) + topInset,
       padding: EdgeInsets.only(
         top: topInset,
-        left: ErpSpacing.md,
-        right: ErpSpacing.md,
+        left: isMobile ? ErpSpacing.xs : ErpSpacing.md,
+        right: isMobile ? ErpSpacing.xs : ErpSpacing.md,
       ),
       decoration: BoxDecoration(
         color: ErpColors.surface(context),
@@ -679,12 +711,15 @@ class _TopNavBar extends ConsumerWidget {
           else
             Builder(
               builder: (ctx) => IconButton(
+                padding: compactPadding,
+                constraints: compactConstraints,
                 icon: const Icon(Icons.menu, size: 20),
+                tooltip: strings.t('Menu', 'القائمة'),
                 onPressed: () => Scaffold.of(ctx).openDrawer(),
               ),
             ),
-          const TamwinatakBrandMark.symbol(size: 34),
-          const SizedBox(width: ErpSpacing.xs),
+          TamwinatakBrandMark.symbol(size: isMobile ? 28 : 34),
+          SizedBox(width: isMobile ? 4 : ErpSpacing.xs),
           if (!isMobile) ...[
             Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -703,7 +738,7 @@ class _TopNavBar extends ConsumerWidget {
             ),
             const SizedBox(width: ErpSpacing.md),
           ],
-          if (isDesktop)
+          if (!isMobile)
             tenantAsync.when(
               data: (t) => t.plan != null
                   ? Padding(
@@ -718,7 +753,7 @@ class _TopNavBar extends ConsumerWidget {
               loading: () => const SizedBox.shrink(),
               error: (_, __) => const SizedBox.shrink(),
             ),
-          // Live Branch Selector
+          // Live Branch Selector (shown inline on Desktop/Tablet, and in _MobileContextStrip on Mobile)
           if (!isMobile)
             workspaceAsync.when(
               data: (w) => Container(
@@ -754,8 +789,8 @@ class _TopNavBar extends ConsumerWidget {
               loading: () => const SizedBox.shrink(),
               error: (_, __) => const SizedBox.shrink(),
             ),
-          const SizedBox(width: ErpSpacing.sm),
-          // Global Search / Command Palette Trigger
+          if (!isMobile) const SizedBox(width: ErpSpacing.sm),
+          // Global Search / Command Palette Trigger (available on ALL platforms: Desktop, Tablet, and Mobile)
           if (isDesktop)
             Expanded(
               child: ConstrainedBox(
@@ -794,9 +829,17 @@ class _TopNavBar extends ConsumerWidget {
                 ),
               ),
             )
-          else
+          else ...[
             const Spacer(),
-          const SizedBox(width: ErpSpacing.xs),
+            IconButton(
+              padding: compactPadding,
+              constraints: compactConstraints,
+              tooltip: strings.globalSearchHint,
+              icon: const Icon(Icons.search_rounded, size: 20),
+              onPressed: () => _openCommandPalette(context, ref, sections, strings),
+            ),
+          ],
+          SizedBox(width: isMobile ? 2 : ErpSpacing.xs),
           // Quick Actions Menu
           PopupMenuButton<String>(
             tooltip: strings.quickActions,
@@ -808,8 +851,8 @@ class _TopNavBar extends ConsumerWidget {
               PopupMenuItem(value: '/expenses', child: Text('+ ${strings.recordExpense}')),
             ],
             child: Container(
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              height: isMobile ? 32 : 36,
+              padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 12),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
@@ -839,7 +882,7 @@ class _TopNavBar extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(width: ErpSpacing.xs),
+          SizedBox(width: isMobile ? 2 : ErpSpacing.xs),
           // Live Online/Offline & Sync Badge
           if (!isMobile)
             InkWell(
@@ -861,6 +904,8 @@ class _TopNavBar extends ConsumerWidget {
             ),
           // Notification Center Drawer Trigger
           IconButton(
+            padding: compactPadding,
+            constraints: compactConstraints,
             tooltip: strings.notifications,
             icon: Badge(
               isLabelVisible: unreadCount > 0,
@@ -872,8 +917,9 @@ class _TopNavBar extends ConsumerWidget {
           // Language Switcher (EN / AR)
           TextButton(
             style: TextButton.styleFrom(
-              minimumSize: const Size(36, 32),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: Size(isMobile ? 28 : 36, 30),
+              padding: EdgeInsets.symmetric(horizontal: isMobile ? 5 : 8),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             onPressed: () {
               ref.read(localeProvider.notifier).state =
@@ -886,6 +932,8 @@ class _TopNavBar extends ConsumerWidget {
           ),
           // Live Theme & UI Customize Panel Trigger
           IconButton(
+            padding: compactPadding,
+            constraints: compactConstraints,
             tooltip: strings.t('Customize UI', 'تخصيص الواجهة'),
             visualDensity: VisualDensity.compact,
             icon: Icon(
@@ -897,6 +945,8 @@ class _TopNavBar extends ConsumerWidget {
           ),
           // Theme Switcher (Light / Dark) with animated icon transition
           IconButton(
+            padding: compactPadding,
+            constraints: compactConstraints,
             tooltip: 'Toggle Theme',
             visualDensity: VisualDensity.compact,
             icon: AnimatedSwitcher(
@@ -948,10 +998,10 @@ class _TopNavBar extends ConsumerWidget {
               PopupMenuItem(value: 'logout', child: Text(strings.signOut)),
             ],
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
+              padding: EdgeInsets.symmetric(horizontal: isMobile ? 2 : 4),
               child: Container(
-                width: 34,
-                height: 34,
+                width: isMobile ? 30 : 34,
+                height: isMobile ? 30 : 34,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
@@ -969,7 +1019,7 @@ class _TopNavBar extends ConsumerWidget {
                   (auth.fullName ?? 'A').substring(0, 1).toUpperCase(),
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 13,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1074,6 +1124,126 @@ class _TopNavBar extends ConsumerWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _MobileContextStrip extends ConsumerWidget {
+  final ErpStrings strings;
+
+  const _MobileContextStrip({required this.strings});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final workspaceAsync = ref.watch(workspaceInfoProvider);
+    final tenantAsync = ref.watch(tenantInfoProvider);
+    final selectedBranchId = ref.watch(selectedBranchIdProvider);
+    final sync = ref.watch(syncStatusProvider);
+
+    return Container(
+      height: 40,
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: ErpSpacing.xs),
+      decoration: BoxDecoration(
+        color: ErpColors.surfaceSubtle(context),
+        border: Border(bottom: BorderSide(color: ErpColors.border(context))),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            // Live Branch Selector (100% parity with Desktop header)
+            workspaceAsync.when(
+              data: (w) => Container(
+                height: 30,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: ErpColors.surface(context),
+                  borderRadius: BorderRadius.circular(ErpRadius.sm),
+                  border: Border.all(color: ErpColors.border(context)),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String?>(
+                    value: selectedBranchId,
+                    isDense: true,
+                    style: ErpTypography.caption(context).copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: ErpColors.textPrimary(context),
+                    ),
+                    icon: const Icon(Icons.keyboard_arrow_down, size: 15),
+                    items: [
+                      DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text(strings.allBranches),
+                      ),
+                      ...w.branches.map(
+                        (b) => DropdownMenuItem<String?>(
+                          value: b.id,
+                          child: Text(strings.isArabic ? (b.nameAr ?? b.name) : b.name),
+                        ),
+                      ),
+                    ],
+                    onChanged: (val) =>
+                        ref.read(selectedBranchIdProvider.notifier).state = val,
+                  ),
+                ),
+              ),
+              loading: () => const SizedBox.shrink(),
+              error: (_, __) => const SizedBox.shrink(),
+            ),
+            const SizedBox(width: 6),
+            // Live Online/Offline & Sync Status Badge (100% parity with Desktop header)
+            InkWell(
+              onTap: () => context.go('/sync'),
+              borderRadius: BorderRadius.circular(ErpRadius.pill),
+              child: ErpBadge(
+                icon: Icons.circle,
+                label: switch (sync.connectionState) {
+                  SyncConnectionState.online => strings.online,
+                  SyncConnectionState.offline =>
+                    '${strings.offline} (${sync.pendingCount})',
+                  SyncConnectionState.syncing => strings.syncing,
+                },
+                tone: switch (sync.connectionState) {
+                  SyncConnectionState.online => ErpBadgeTone.success,
+                  SyncConnectionState.offline => ErpBadgeTone.danger,
+                  SyncConnectionState.syncing => ErpBadgeTone.warning,
+                },
+              ),
+            ),
+            // Subscription Plan Badge (100% parity with Desktop header)
+            tenantAsync.when(
+              data: (t) => t.plan != null
+                  ? Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 6),
+                      child: InkWell(
+                        onTap: () => context.go('/subscription'),
+                        borderRadius: BorderRadius.circular(ErpRadius.pill),
+                        child: ErpBadge(
+                          label: t.plan!.code,
+                          tone: ErpBadgeTone.primary,
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+              loading: () => const SizedBox.shrink(),
+              error: (_, __) => const SizedBox.shrink(),
+            ),
+            // Company Name
+            workspaceAsync.when(
+              data: (w) => Padding(
+                padding: const EdgeInsetsDirectional.only(start: 8),
+                child: Text(
+                  strings.isArabic ? (w.companyNameAr ?? w.companyName) : w.companyName,
+                  style: ErpTypography.micro(context),
+                ),
+              ),
+              loading: () => const SizedBox.shrink(),
+              error: (_, __) => const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

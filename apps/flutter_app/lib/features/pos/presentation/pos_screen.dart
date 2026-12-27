@@ -323,22 +323,109 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
     return DefaultTabController(
       length: 2,
-      child: Column(
-        children: [
-          Material(
-            color: ErpColors.surface(context),
-            child: TabBar(
-              tabs: [
-                Tab(icon: const Icon(Icons.grid_view_rounded, size: 18), text: strings.t('Catalog', 'المنتجات')),
-                Tab(
-                  icon: const Icon(Icons.shopping_cart_outlined, size: 18),
-                  text: strings.t('Cart (${cart.items.length})', 'الفاتورة (${cart.items.length})'),
-                ),
-              ],
+      child: Builder(
+        builder: (tabCtx) => Column(
+          children: [
+            Material(
+              color: ErpColors.surface(context),
+              child: TabBar(
+                tabs: [
+                  Tab(
+                    icon: const Icon(Icons.grid_view_rounded, size: 18),
+                    text: strings.t('Catalog', 'المنتجات'),
+                  ),
+                  Tab(
+                    icon: const Icon(Icons.shopping_cart_outlined, size: 18),
+                    text: cart.items.isEmpty
+                        ? strings.t('Cart (0)', 'الفاتورة (0)')
+                        : strings.t(
+                            'Cart (${cart.items.length}) · ${cart.grandTotal.toStringAsFixed(2)}',
+                            'الفاتورة (${cart.items.length}) · ${cart.grandTotal.toStringAsFixed(2)}',
+                          ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Expanded(child: TabBarView(children: [catalogPane, cartPane])),
-        ],
+            Expanded(
+              child: TabBarView(
+                children: [
+                  Column(
+                    children: [
+                      Expanded(child: catalogPane),
+                      if (cart.items.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: ErpSpacing.md,
+                            vertical: ErpSpacing.xs,
+                          ),
+                          decoration: BoxDecoration(
+                            color: ErpColors.surface(context),
+                            border: Border(
+                              top: BorderSide(color: ErpColors.border(context)),
+                            ),
+                            boxShadow: ErpShadows.subtle(context),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: ErpColors.primaryOf(context).withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(ErpRadius.pill),
+                                ),
+                                child: Text(
+                                  '${cart.items.length}',
+                                  style: ErpTypography.tabular(
+                                    context,
+                                    weight: FontWeight.w800,
+                                  ).copyWith(color: ErpColors.primaryOf(context)),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      strings.t('Current Total', 'إجمالي الفاتورة'),
+                                      style: ErpTypography.micro(context),
+                                    ),
+                                    Text(
+                                      cart.grandTotal.toStringAsFixed(2),
+                                      style: ErpTypography.tabular(
+                                        context,
+                                        weight: FontWeight.w800,
+                                      ).copyWith(
+                                        fontSize: 16,
+                                        color: ErpColors.primaryOf(context),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              FilledButton.icon(
+                                onPressed: () =>
+                                    DefaultTabController.of(tabCtx).animateTo(1),
+                                icon: const Icon(Icons.payments_outlined, size: 17),
+                                label: Text(
+                                  strings.t('Checkout', 'إتمام البيع'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                  cartPane,
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

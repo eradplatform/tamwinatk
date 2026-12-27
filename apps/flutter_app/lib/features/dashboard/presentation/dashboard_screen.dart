@@ -230,31 +230,34 @@ class _DashboardHeader extends StatelessWidget {
       runSpacing: ErpSpacing.xs,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(ErpRadius.md),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-          ),
-          child: SegmentedButton<DashboardDateRange>(
-            showSelectedIcon: false,
-            style: SegmentedButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              backgroundColor: Colors.transparent,
-              foregroundColor: Colors.white.withValues(alpha: 0.88),
-              selectedBackgroundColor: Colors.white,
-              selectedForegroundColor: ErpColors.primaryDark,
-              side: BorderSide.none,
-              textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(ErpRadius.md),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
             ),
-            segments: [
-              ButtonSegment(value: DashboardDateRange.today, label: Text(strings.rangeToday)),
-              ButtonSegment(value: DashboardDateRange.d7, label: Text(strings.range7d)),
-              ButtonSegment(value: DashboardDateRange.d30, label: Text(strings.range30d)),
-              ButtonSegment(value: DashboardDateRange.custom, label: Text(strings.rangeCustom)),
-            ],
-            selected: {filter.range},
-            onSelectionChanged: (set) => onSelectRange(set.first),
+            child: SegmentedButton<DashboardDateRange>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                backgroundColor: Colors.transparent,
+                foregroundColor: Colors.white.withValues(alpha: 0.88),
+                selectedBackgroundColor: Colors.white,
+                selectedForegroundColor: ErpColors.primaryDark,
+                side: BorderSide.none,
+                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              segments: [
+                ButtonSegment(value: DashboardDateRange.today, label: Text(strings.rangeToday)),
+                ButtonSegment(value: DashboardDateRange.d7, label: Text(strings.range7d)),
+                ButtonSegment(value: DashboardDateRange.d30, label: Text(strings.range30d)),
+                ButtonSegment(value: DashboardDateRange.custom, label: Text(strings.rangeCustom)),
+              ],
+              selected: {filter.range},
+              onSelectionChanged: (set) => onSelectRange(set.first),
+            ),
           ),
         ),
         OutlinedButton.icon(

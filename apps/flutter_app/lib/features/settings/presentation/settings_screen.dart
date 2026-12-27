@@ -261,6 +261,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             ),
             child: TabBar(
               controller: _tabController,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
               tabs: [
                 Tab(text: strings.t('Appearance & Alerts', 'المظهر والتنبيهات')),
                 Tab(text: strings.t('Store Configuration', 'إعدادات المتجر')),

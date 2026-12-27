@@ -81,7 +81,7 @@ jobs:
         run: dart run build_runner build --delete-conflicting-outputs
       - name: Run Flutter tests
         working-directory: apps/flutter_app
-        run: flutter test test/offline_license_auth_test.dart test/pos_payment_dialog_test.dart
+        run: flutter test test/offline_license_auth_test.dart test/pos_payment_dialog_test.dart test/mobile_desktop_parity_test.dart
 
   # Job 3: Produce release executable bundle for Windows Desktop
   build-windows:

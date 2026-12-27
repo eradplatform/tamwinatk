@@ -623,6 +623,8 @@ class _UsersRolesScreenState extends ConsumerState<UsersRolesScreen>
             ),
             child: TabBar(
               controller: _tabController,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
               tabs: [
                 Tab(text: strings.t('Users', 'المستخدمون')),
                 Tab(text: strings.t('Roles & Permissions', 'الأدوار والصلاحيات')),
