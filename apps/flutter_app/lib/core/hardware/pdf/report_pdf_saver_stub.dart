@@ -9,3 +9,11 @@ Future<String?> saveReportFileBytes(
   String mimeType = 'application/octet-stream',
 }) async =>
     null;
+
+Future<bool> shareReportPdfBytes(
+  Uint8List bytes,
+  String filename, {
+  String? subject,
+  String? body,
+}) async =>
+    false;

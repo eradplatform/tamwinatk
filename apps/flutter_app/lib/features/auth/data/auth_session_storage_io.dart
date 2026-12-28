@@ -1,36 +1,26 @@
 import 'dart:io';
 
-import '../../../core/storage/local_kv_storage.dart';
-
-const String _kAuthSessionKey = 'auth_session';
 String? _testMemoryAuthJson;
 
 bool get _isFlutterTest => Platform.environment.containsKey('FLUTTER_TEST');
 
-File? _legacyDesktopSessionFile() {
-  final envDir = Platform.environment['LOCALAPPDATA'];
-  if (envDir == null || envDir.isEmpty) return null;
-  return File('$envDir${Platform.pathSeparator}grocery_erp${Platform.pathSeparator}auth_session.json');
+File _sessionFile() {
+  final baseDir = Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path;
+  final dir = Directory('$baseDir${Platform.pathSeparator}grocery_erp');
+  if (!dir.existsSync()) {
+    dir.createSync(recursive: true);
+  }
+  return File('${dir.path}${Platform.pathSeparator}auth_session.json');
 }
 
-/// Native (Android / iOS / Windows / Linux / macOS) permanent file-backed auth session storage.
-/// Uses [local_kv_storage] (permanent ApplicationSupportDirectory on mobile, LOCALAPPDATA on Windows)
-/// so Android sessions are never lost in systemTemp cache.
+/// Native (Android / Windows / Desktop) file-backed auth session storage.
 String? readStoredAuthJson() {
   if (_isFlutterTest) return _testMemoryAuthJson;
   try {
-    final stored = readLocalKv(_kAuthSessionKey);
-    if (stored != null && stored.isNotEmpty) return stored;
-    // One-time migration from legacy Windows path so existing desktop installs stay signed in.
-    final legacy = _legacyDesktopSessionFile();
-    if (legacy != null && legacy.existsSync()) {
-      final raw = legacy.readAsStringSync().trim();
-      if (raw.isNotEmpty) {
-        writeLocalKv(_kAuthSessionKey, raw);
-        return raw;
-      }
-    }
-    return null;
+    final file = _sessionFile();
+    if (!file.existsSync()) return null;
+    final raw = file.readAsStringSync().trim();
+    return raw.isEmpty ? null : raw;
   } catch (_) {
     return null;
   }
@@ -42,7 +32,7 @@ void saveStoredAuthJson(String json) {
     return;
   }
   try {
-    writeLocalKv(_kAuthSessionKey, json);
+    _sessionFile().writeAsStringSync(json, flush: true);
   } catch (_) {}
 }
 
@@ -52,10 +42,9 @@ void clearStoredAuthJson() {
     return;
   }
   try {
-    deleteLocalKv(_kAuthSessionKey);
-    final legacy = _legacyDesktopSessionFile();
-    if (legacy != null && legacy.existsSync()) {
-      legacy.deleteSync();
+    final file = _sessionFile();
+    if (file.existsSync()) {
+      file.deleteSync();
     }
   } catch (_) {}
 }

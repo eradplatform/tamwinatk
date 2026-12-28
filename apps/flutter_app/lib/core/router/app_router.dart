@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/accounting/presentation/accounting_screen.dart';
 import '../../features/admin/presentation/users_roles_screen.dart';
+import '../../features/ai_agent/presentation/ai_agent_screen.dart';
 import '../../features/auth/presentation/auth_provider.dart';
 import '../../features/auth/presentation/change_password_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
@@ -19,6 +20,7 @@ import '../../features/licensing/presentation/license_expired_screen.dart';
 import '../../features/licensing/presentation/offline_account_setup_screen.dart';
 import '../../features/licensing/presentation/pending_approval_screen.dart';
 import '../../features/organization/presentation/branches_screen.dart';
+import '../../features/platform_admin/presentation/platform_admins_screen.dart';
 import '../../features/platform_admin/presentation/platform_customers_screen.dart';
 import '../../features/platform_admin/presentation/platform_dashboard_screen.dart';
 import '../../features/platform_admin/presentation/platform_devices_licenses_screen.dart';
@@ -115,6 +117,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         routes: [
           // OVERVIEW
           _smoothRoute('/dashboard', () => const DashboardScreen()),
+          _smoothRoute('/ai-agent', () => const AiAgentScreen()),
 
           // SALES
           _smoothRoute('/pos', () => const PosScreen()),
@@ -187,6 +190,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           _smoothRoute('/platform-admin/licenses', () => const PlatformLicensesScreen()),
           _smoothRoute('/platform-admin/settings', () => const PlatformSettingsScreen()),
           _smoothRoute('/platform-admin/audit-logs', () => const PlatformAuditLogsScreen()),
+          _smoothRoute('/platform-admin/admins', () => const PlatformAdminsScreen()),
         ],
       ),
     ],

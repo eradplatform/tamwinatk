@@ -2,15 +2,7 @@
 node_modules/
 dist/
 .env
-.env.*
-!.env*.example
 *.log
-
-# Keystores & Secrets
-*.jks
-*.keystore
-*.pem
-*.key
 
 # Flutter / Dart
 .dart_tool/
@@ -29,3 +21,22 @@ Thumbs.db
 # Backups & Data
 backups/
 pgdata/
+
+# Secrets & Signing Keys (never commit)
+*.jks
+*.keystore
+**/key.properties
+.env
+.env.local
+.env.test
+*.pem
+*.p12
+*.pkcs8
+
+# Large binaries / AI weights
+*.gguf
+*.gguf.part
+*.apk
+*.aab
+.freebuff/
+.cloud-attachments/

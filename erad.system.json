@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "grocery",
   "name": "Universal Grocery ERP",
-  "nameAr": "تمويناتك",
+  "nameAr": "نظام البقالة الشامل",
   "version": "1.0.0",
   "category": "retail",
   "description": "Offline-first multi-branch POS, sales, inventory, purchasing, and accounting system for grocery stores.",

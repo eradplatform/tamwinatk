@@ -336,7 +336,6 @@ class _SalesInvoicesScreenState extends ConsumerState<SalesInvoicesScreen>
                 strings.t('Discount', 'الخصم'),
                 '-${_fmt(inv['discountAmount'])}',
               ),
-            totalRow(strings.t('Tax', 'الضريبة'), _fmt(inv['taxAmount'])),
             totalRow(strings.t('Total', 'الإجمالي'), _fmt(inv['totalAmount']), bold: true),
             totalRow(strings.t('Paid', 'المدفوع'), _fmt(inv['paidAmount'])),
             if (remaining > 0)

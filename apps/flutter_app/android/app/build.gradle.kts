@@ -57,7 +57,7 @@ android {
 
     defaultConfig {
         applicationId = "org.dpdns.erad.grocery"
-        minSdk = flutter.minSdkVersion
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

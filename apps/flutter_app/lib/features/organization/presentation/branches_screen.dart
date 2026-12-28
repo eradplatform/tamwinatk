@@ -329,35 +329,44 @@ class _BranchesScreenState extends ConsumerState<BranchesScreen> {
                 final mainBranch = rows.where((b) => b['isMain'] == true).firstOrNull;
                 return ListView(
                   children: [
-                    Wrap(
-                      spacing: ErpSpacing.sm,
-                      runSpacing: ErpSpacing.sm,
-                      children: [
-                        SizedBox(
-                          width: 220,
-                          child: ErpKpiCard(
-                            label: strings.t('Total Branches', 'إجمالي الفروع'),
-                            value: '${rows.length}',
-                            icon: Icons.storefront_outlined,
-                          ),
-                        ),
-                        SizedBox(
-                          width: 240,
-                          child: ErpKpiCard(
-                            label: strings.t('Main Branch', 'الفرع الرئيسي'),
-                            value: mainBranch != null ? _localizedName(mainBranch, strings) : '-',
-                            icon: Icons.star_outline,
-                          ),
-                        ),
-                        SizedBox(
-                          width: 220,
-                          child: ErpKpiCard(
-                            label: strings.t('Total Warehouses', 'إجمالي المستودعات'),
-                            value: '$totalWarehouses',
-                            icon: Icons.warehouse_outlined,
-                          ),
-                        ),
-                      ],
+                    LayoutBuilder(
+                      builder: (ctx, c) {
+                        final cols = c.maxWidth >= 760 ? 3 : 1;
+                        final cardW =
+                            (c.maxWidth - (cols - 1) * ErpSpacing.sm) / cols;
+                        return Wrap(
+                          spacing: ErpSpacing.sm,
+                          runSpacing: ErpSpacing.sm,
+                          children: [
+                            SizedBox(
+                              width: cardW,
+                              child: ErpKpiCard(
+                                label: strings.t('Total Branches', 'إجمالي الفروع'),
+                                value: '${rows.length}',
+                                icon: Icons.storefront_outlined,
+                              ),
+                            ),
+                            SizedBox(
+                              width: cardW,
+                              child: ErpKpiCard(
+                                label: strings.t('Main Branch', 'الفرع الرئيسي'),
+                                value: mainBranch != null
+                                    ? _localizedName(mainBranch, strings)
+                                    : '-',
+                                icon: Icons.star_outline,
+                              ),
+                            ),
+                            SizedBox(
+                              width: cardW,
+                              child: ErpKpiCard(
+                                label: strings.t('Total Warehouses', 'إجمالي المستودعات'),
+                                value: '$totalWarehouses',
+                                icon: Icons.warehouse_outlined,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: ErpSpacing.md),
                     ErpTextField(

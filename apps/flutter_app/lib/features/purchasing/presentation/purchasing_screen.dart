@@ -851,15 +851,6 @@ class _PurchasingScreenState extends ConsumerState<PurchasingScreen>
                         keyboardType: TextInputType.number,
                       ),
                     ),
-                    const SizedBox(width: ErpSpacing.xs),
-                    SizedBox(
-                      width: 120,
-                      child: ErpTextField(
-                        label: index == 0 ? strings.t('Tax (optional)', 'الضريبة (اختياري)') : null,
-                        controller: lines[index].taxController,
-                        keyboardType: TextInputType.number,
-                      ),
-                    ),
                     IconButton(
                       tooltip: strings.t('Remove line', 'حذف البند'),
                       icon: const Icon(Icons.remove_circle_outline, size: 18),
@@ -916,8 +907,7 @@ class _PurchasingScreenState extends ConsumerState<PurchasingScreen>
                         'unitId': product.baseUnitId,
                         'quantity': quantity,
                         'unitCost': unitCost,
-                        if (line.taxController.text.trim().isNotEmpty)
-                          'taxAmount': line.taxController.text.trim(),
+                        'taxAmount': '0',
                       });
                     }
 

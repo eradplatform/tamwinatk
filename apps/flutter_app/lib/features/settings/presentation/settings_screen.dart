@@ -36,6 +36,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   late final TabController _tabController;
   bool _scanningAlerts = false;
   bool _creatingBackup = false;
+  bool _savingStoreProfile = false;
+  bool _storeProfileHydrated = false;
+  final _storeNameCtrl = TextEditingController();
+  final _storePhoneCtrl = TextEditingController();
+  final _storeAddressCtrl = TextEditingController();
+  final _taxNumberCtrl = TextEditingController();
+  final _currencyCtrl = TextEditingController(text: 'YER');
+  final _receiptFooterCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -46,7 +54,74 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    _storeNameCtrl.dispose();
+    _storePhoneCtrl.dispose();
+    _storeAddressCtrl.dispose();
+    _taxNumberCtrl.dispose();
+    _currencyCtrl.dispose();
+    _receiptFooterCtrl.dispose();
     super.dispose();
+  }
+
+  void _hydrateStoreProfile(List<Map<String, dynamic>> rows) {
+    if (_storeProfileHydrated) return;
+    final map = <String, String>{};
+    for (final r in rows) {
+      final k = (r['key'] ?? '').toString().trim();
+      final v = (r['value'] ?? '').toString().trim();
+      if (k.isNotEmpty) map[k] = v;
+    }
+    _storeNameCtrl.text =
+        map['store_name'] ?? map['businessName'] ?? map['company_name'] ?? '';
+    _storePhoneCtrl.text = map['store_phone'] ?? map['phone'] ?? '';
+    _storeAddressCtrl.text = map['store_address'] ?? map['address'] ?? '';
+    _taxNumberCtrl.text = map['tax_number'] ?? map['vat_number'] ?? '';
+    _currencyCtrl.text = map['currency'] ?? map['default_currency'] ?? 'YER';
+    _receiptFooterCtrl.text = map['receipt_footer'] ?? '';
+    _storeProfileHydrated = true;
+  }
+
+  Future<void> _saveStoreProfile() async {
+    final strings = ErpStrings.of(context);
+    final name = _storeNameCtrl.text.trim();
+    if (name.isEmpty) {
+      ErpToast.show(
+        context,
+        strings.t('Please enter the store / business name', 'يرجى إدخال اسم المتجر / المنشأة'),
+        tone: ErpBadgeTone.warning,
+      );
+      return;
+    }
+    setState(() => _savingStoreProfile = true);
+    try {
+      await ref.read(dioProvider).patch('/settings', data: {
+        'store_name': name,
+        'businessName': name,
+        'store_phone': _storePhoneCtrl.text.trim(),
+        'store_address': _storeAddressCtrl.text.trim(),
+        'tax_number': _taxNumberCtrl.text.trim(),
+        'currency': _currencyCtrl.text.trim().isEmpty ? 'YER' : _currencyCtrl.text.trim(),
+        'receipt_footer': _receiptFooterCtrl.text.trim(),
+      });
+      _storeProfileHydrated = false;
+      ref.invalidate(systemSettingsProvider);
+      ref.invalidate(workspaceInfoProvider);
+      ref.invalidate(tenantInfoProvider);
+      if (mounted) {
+        ErpToast.show(
+          context,
+          strings.t(
+            'Store info saved — will appear in reports & statements',
+            'تم حفظ معلومات المنشأة — ستظهر في التقارير وكشف الحساب',
+          ),
+          tone: ErpBadgeTone.success,
+        );
+      }
+    } catch (e) {
+      if (mounted) ErpToast.show(context, _errMsg(e), tone: ErpBadgeTone.danger);
+    } finally {
+      if (mounted) setState(() => _savingStoreProfile = false);
+    }
   }
 
   String _errMsg(Object error) {
@@ -89,8 +164,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 
   Future<void> _openUpsertSettingDialog({String? initialKey, String? initialValue}) async {
     final strings = ErpStrings.of(context);
-    final keyCtrl = TextEditingController(text: initialKey ?? 'tax_rate_percent');
-    final valueCtrl = TextEditingController(text: initialValue ?? '15');
+    final keyCtrl = TextEditingController(text: initialKey ?? 'store_name');
+    final valueCtrl = TextEditingController(text: initialValue ?? '');
     bool saving = false;
 
     await showErpDialog<void>(
@@ -109,7 +184,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             ErpTextField(
               label: strings.t('Setting Key *', 'مفتاح الإعداد *'),
               controller: keyCtrl,
-              hintText: 'store_name / tax_rate_percent / receipt_footer',
+              hintText: 'store_name / currency / receipt_footer',
             ),
             const SizedBox(height: ErpSpacing.sm),
             ErpTextField(
@@ -142,7 +217,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                             });
                             if (!ctx.mounted) return;
                             Navigator.of(ctx).pop();
+                            _storeProfileHydrated = false;
                             ref.invalidate(systemSettingsProvider);
+                            ref.invalidate(workspaceInfoProvider);
+                            ref.invalidate(tenantInfoProvider);
                             if (mounted) {
                               ErpToast.show(
                                 context,
@@ -261,8 +339,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             ),
             child: TabBar(
               controller: _tabController,
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
               tabs: [
                 Tab(text: strings.t('Appearance & Alerts', 'المظهر والتنبيهات')),
                 Tab(text: strings.t('Store Configuration', 'إعدادات المتجر')),
@@ -390,58 +466,159 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     ),
                   ],
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: ErpButton(
-                        label: strings.t('Add / Update Setting', 'إضافة / تحديث إعداد'),
-                        icon: Icons.tune_outlined,
-                        onPressed: () => _openUpsertSettingDialog(),
-                      ),
-                    ),
-                    const SizedBox(height: ErpSpacing.xs),
-                    Expanded(
-                      child: settingsAsync.when(
-                        loading: () => const ErpLoadingState(),
-                        error: (e, _) => ErpErrorState(
-                          title: strings.t('Failed to load store settings', 'فشل تحميل إعدادات المتجر'),
-                          message: _errMsg(e),
-                          onRetry: () => ref.invalidate(systemSettingsProvider),
-                        ),
-                        data: (rows) => SingleChildScrollView(
-                          child: ErpDataTable<Map<String, dynamic>>(
-                            rows: rows,
-                            emptyTitle: strings.t('No custom store settings defined yet', 'لا توجد إعدادات متجر مخصصة بعد'),
-                            columns: [
-                              ErpColumn(
-                                label: strings.t('Setting Key', 'المفتاح'),
-                                cellBuilder: (r) =>
-                                    Text(r['key']?.toString() ?? '', style: ErpTypography.h3(context)),
-                              ),
-                              ErpColumn(
-                                label: strings.t('Value', 'القيمة'),
-                                cellBuilder: (r) =>
-                                    Text(r['value']?.toString() ?? '', style: ErpTypography.body(context)),
-                              ),
-                              ErpColumn(
-                                label: strings.t('Action', 'إجراء'),
-                                cellBuilder: (r) => ErpButton(
-                                  label: strings.t('Edit', 'تعديل'),
-                                  variant: ErpButtonVariant.ghost,
-                                  onPressed: () => _openUpsertSettingDialog(
-                                    initialKey: r['key']?.toString(),
-                                    initialValue: r['value']?.toString(),
+                settingsAsync.when(
+                  loading: () => const ErpLoadingState(),
+                  error: (e, _) => ErpErrorState(
+                    title: strings.t('Failed to load store settings', 'فشل تحميل إعدادات المتجر'),
+                    message: _errMsg(e),
+                    onRetry: () => ref.invalidate(systemSettingsProvider),
+                  ),
+                  data: (rows) {
+                    _hydrateStoreProfile(rows);
+                    return ListView(
+                      children: [
+                        ErpCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.storefront_outlined, size: 22),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          strings.t('Store / Business Identity', 'معلومات المتجر / المنشأة'),
+                                          style: ErpTypography.h3(context),
+                                        ),
+                                        Text(
+                                          strings.t(
+                                            'This name and info appear on all PDF/Excel reports, invoices, and customer statements',
+                                            'يظهر هذا الاسم والمعلومات في جميع التقارير والفواتير وكشوف حسابات العملاء',
+                                          ),
+                                          style: ErpTypography.caption(context),
+                                        ),
+                                      ],
+                                    ),
                                   ),
+                                ],
+                              ),
+                              const SizedBox(height: ErpSpacing.md),
+                              LayoutBuilder(
+                                builder: (ctx, box) {
+                                  final twoCol = box.maxWidth >= 620;
+                                  final fieldW = twoCol
+                                      ? (box.maxWidth - ErpSpacing.sm) / 2
+                                      : box.maxWidth;
+                                  return Wrap(
+                                    spacing: ErpSpacing.sm,
+                                    runSpacing: ErpSpacing.sm,
+                                    children: [
+                                      SizedBox(
+                                        width: fieldW,
+                                        child: ErpTextField(
+                                          label: strings.t('Store / System Name *', 'اسم المنشأة / البقالة *'),
+                                          hintText: strings.t('e.g. Al-Muafa Grocery', 'مثال: بقالة المعافا أو بقالة أيمن'),
+                                          controller: _storeNameCtrl,
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: fieldW,
+                                        child: ErpTextField(
+                                          label: strings.t('Phone Number', 'رقم الهاتف'),
+                                          hintText: '77xxxxxxx',
+                                          controller: _storePhoneCtrl,
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: fieldW,
+                                        child: ErpTextField(
+                                          label: strings.t('Address', 'العنوان'),
+                                          controller: _storeAddressCtrl,
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: fieldW,
+                                        child: ErpTextField(
+                                          label: strings.t('Tax / VAT Number', 'الرقم الضريبي'),
+                                          controller: _taxNumberCtrl,
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: fieldW,
+                                        child: ErpTextField(
+                                          label: strings.t('Currency', 'العملة'),
+                                          hintText: 'YER',
+                                          controller: _currencyCtrl,
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: fieldW,
+                                        child: ErpTextField(
+                                          label: strings.t('Receipt Footer', 'تذييل الفاتورة'),
+                                          controller: _receiptFooterCtrl,
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: ErpSpacing.md),
+                              Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: ErpButton(
+                                  label: strings.t('Save Store Info', 'حفظ معلومات المنشأة'),
+                                  icon: Icons.save_outlined,
+                                  isLoading: _savingStoreProfile,
+                                  onPressed: _savingStoreProfile ? null : _saveStoreProfile,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                    ),
-                  ],
+                        const SizedBox(height: ErpSpacing.md),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: ErpButton(
+                            label: strings.t('Add / Update Setting', 'إضافة / تحديث إعداد متقدم'),
+                            icon: Icons.tune_outlined,
+                            variant: ErpButtonVariant.secondary,
+                            onPressed: () => _openUpsertSettingDialog(),
+                          ),
+                        ),
+                        const SizedBox(height: ErpSpacing.xs),
+                        ErpDataTable<Map<String, dynamic>>(
+                          rows: rows,
+                          emptyTitle: strings.t('No custom store settings defined yet', 'لا توجد إعدادات متجر مخصصة بعد'),
+                          columns: [
+                            ErpColumn(
+                              label: strings.t('Setting Key', 'المفتاح'),
+                              cellBuilder: (r) =>
+                                  Text(r['key']?.toString() ?? '', style: ErpTypography.h3(context)),
+                            ),
+                            ErpColumn(
+                              label: strings.t('Value', 'القيمة'),
+                              cellBuilder: (r) =>
+                                  Text(r['value']?.toString() ?? '', style: ErpTypography.body(context)),
+                            ),
+                            ErpColumn(
+                              label: strings.t('Action', 'إجراء'),
+                              cellBuilder: (r) => ErpButton(
+                                label: strings.t('Edit', 'تعديل'),
+                                variant: ErpButtonVariant.ghost,
+                                onPressed: () => _openUpsertSettingDialog(
+                                  initialKey: r['key']?.toString(),
+                                  initialValue: r['value']?.toString(),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 backupsAsync.when(
                   loading: () => const ErpLoadingState(),

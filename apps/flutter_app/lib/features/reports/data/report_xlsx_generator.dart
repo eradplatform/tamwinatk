@@ -128,8 +128,6 @@ class ReportXlsxGenerator {
       if (company.address != null && company.address!.isNotEmpty) company.address!,
       if (company.phone != null && company.phone!.isNotEmpty) company.phone!,
       if (company.email != null && company.email!.isNotEmpty) company.email!,
-      if (company.taxNumber != null && company.taxNumber!.isNotEmpty)
-        '${strings.t('Tax No.', 'الرقم الضريبي')}: ${company.taxNumber!}',
     ];
 
     final sheets = <_XlsxSheetData>[];

@@ -21,7 +21,7 @@ class ReportCsvGenerator {
   static List<String> _defaultColumnsFor(String reportType) {
     switch (reportType) {
       case 'sales':
-        return ['invoiceNumber', 'date', 'customer', 'cashier', 'paymentMethod', 'subtotal', 'discount', 'tax', 'total', 'paymentStatus'];
+        return ['invoiceNumber', 'date', 'customer', 'cashier', 'paymentMethod', 'subtotal', 'discount', 'total', 'paymentStatus'];
       case 'purchases':
         return ['reference', 'date', 'supplier', 'total', 'paid', 'balance', 'status'];
       case 'inventory':

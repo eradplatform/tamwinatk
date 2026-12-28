@@ -36,6 +36,7 @@ dependencies:
   archive: ^4.0.9
   speech_to_text: ^7.0.0
   image_picker: ^1.1.2
+  llama_flutter_android: ^0.2.6
 
 dev_dependencies:
   flutter_test:
@@ -55,3 +56,5 @@ flutter:
     - assets/images/grocery_boy.png
     - assets/fonts/tahoma.ttf
     - assets/fonts/tahomabd.ttf
+    - assets/fonts/arial.ttf
+    - assets/fonts/arialbd.ttf

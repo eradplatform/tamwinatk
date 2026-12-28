@@ -1,5 +1,6 @@
 import 'dart:js_interop';
 import 'dart:typed_data';
+import 'package:printing/printing.dart';
 import 'package:web/web.dart' as web;
 
 /// Web file download via Blob + temporary anchor click.
@@ -24,4 +25,24 @@ Future<String?> saveReportFileBytes(
   anchor.remove();
   web.URL.revokeObjectURL(url);
   return filename;
+}
+
+/// Shares PDF via Web Share API when supported, falling back to file download.
+Future<bool> shareReportPdfBytes(
+  Uint8List bytes,
+  String filename, {
+  String? subject,
+  String? body,
+}) async {
+  try {
+    return await Printing.sharePdf(
+      bytes: bytes,
+      filename: filename,
+      subject: subject,
+      body: body,
+    );
+  } catch (_) {
+    await saveReportPdfBytes(bytes, filename);
+    return true;
+  }
 }

@@ -7,6 +7,7 @@ import '../../../core/design_system/design_system.dart';
 import '../../../core/l10n/erp_strings.dart';
 import '../../../core/network/dio_client.dart';
 import 'add_transaction_dialog.dart';
+import 'customer_statement_dialog.dart';
 import 'customer_transactions_screen.dart';
 import 'customers_screen.dart';
 import 'edit_customer_dialog.dart';
@@ -135,6 +136,51 @@ class CustomerProfileScreen extends ConsumerWidget {
       strings.t('Customer updated', 'تم تحديث العميل'),
       tone: ErpBadgeTone.success,
     );
+  }
+
+  Future<void> _settleAccount(
+    BuildContext context,
+    WidgetRef ref,
+    Map<String, dynamic> customer,
+  ) async {
+    final strings = ErpStrings.of(context);
+    final balance = _num(customer['balance']);
+    if (balance <= 0) {
+      ErpToast.show(
+        context,
+        strings.t('No outstanding balance to settle', 'لا يوجد رصيد مستحق للتصفية'),
+        tone: ErpBadgeTone.info,
+      );
+      return;
+    }
+    final confirmed = await showErpConfirmDialog(
+      context: context,
+      title: strings.t('Settle Account', 'تصفية الحساب'),
+      message: strings.t(
+        'Collect the full outstanding balance of ${balance.toStringAsFixed(2)} from ${customer['name']}?',
+        'تحصيل كامل الرصيد المستحق ${balance.toStringAsFixed(2)} من ${customer['name']}؟',
+      ),
+      confirmLabel: strings.t('Settle', 'تصفية'),
+      cancelLabel: strings.t('Cancel', 'إلغاء'),
+    );
+    if (!confirmed || !context.mounted) return;
+    try {
+      await ref.read(dioProvider).post('/customers/$customerId/settle');
+      ref.invalidate(customerLedgerProvider(customerId));
+      ref.invalidate(customerTransactionSummaryProvider);
+      ref.invalidate(customersDirectoryProvider);
+      if (context.mounted) {
+        ErpToast.show(
+          context,
+          strings.t('Account settled', 'تم تصفية الحساب'),
+          tone: ErpBadgeTone.success,
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ErpToast.show(context, _errMsg(e), tone: ErpBadgeTone.danger);
+      }
+    }
   }
 
   Future<void> _deleteCustomer(
@@ -354,7 +400,11 @@ class CustomerProfileScreen extends ConsumerWidget {
           message: _errMsg(e),
           onRetry: () => ref.invalidate(customerLedgerProvider(customerId)),
         ),
-        data: (customer) {
+        data: (rawLedger) {
+          final custObj = rawLedger['customer'] is Map
+              ? Map<String, dynamic>.from(rawLedger['customer'] as Map)
+              : rawLedger;
+          final customer = <String, dynamic>{...custObj, 'transactions': rawLedger['transactions']};
           final name = (customer['name'] ?? '-').toString();
           final code = (customer['code'] ?? '').toString();
           final phone = (customer['phone'] ?? '').toString();
@@ -362,7 +412,7 @@ class CustomerProfileScreen extends ConsumerWidget {
           final balance = _num(customer['balance']);
           final creditLimit = _num(customer['creditLimit']);
           final loyalty = _num(customer['loyaltyPoints']);
-          final txns = (customer['transactions'] as List<dynamic>? ?? [])
+          final txns = (rawLedger['transactions'] as List<dynamic>? ?? [])
               .cast<Map<String, dynamic>>();
           final lastDate = txns.isEmpty ? null : txns.first['createdAt']?.toString();
 
@@ -375,7 +425,15 @@ class CustomerProfileScreen extends ConsumerWidget {
                 phone: phone,
                 frozen: frozen,
                 onBack: () => context.pop(),
+                onStatement: () => showCustomerStatementDialog(
+                  context: context,
+                  ref: ref,
+                  ledger: customer,
+                ),
                 onAdd: () => _openAddTransaction(context, ref),
+                onSettle: balance > 0
+                    ? () => _settleAccount(context, ref, customer)
+                    : null,
                 onEdit: () => _openEditCustomer(context, ref, customer),
                 onDelete: () => _deleteCustomer(context, ref, customer),
               ),
@@ -435,6 +493,16 @@ class CustomerProfileScreen extends ConsumerWidget {
                 subtitle: strings.t(
                   'Every account movement recorded for this customer',
                   'جميع حركات الحساب المسجلة لهذا العميل',
+                ),
+                trailing: ErpButton(
+                  label: strings.t('Share Statement PDF', 'مشاركة كشف الحساب PDF'),
+                  icon: Icons.share_outlined,
+                  variant: ErpButtonVariant.secondary,
+                  onPressed: () => showCustomerStatementDialog(
+                    context: context,
+                    ref: ref,
+                    ledger: customer,
+                  ),
                 ),
               ),
               const SizedBox(height: ErpSpacing.sm),
@@ -546,7 +614,9 @@ class _ProfileHeader extends StatelessWidget {
   final String phone;
   final bool frozen;
   final VoidCallback onBack;
+  final VoidCallback onStatement;
   final VoidCallback onAdd;
+  final VoidCallback? onSettle;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -556,7 +626,9 @@ class _ProfileHeader extends StatelessWidget {
     required this.phone,
     required this.frozen,
     required this.onBack,
+    required this.onStatement,
     required this.onAdd,
+    this.onSettle,
     required this.onEdit,
     required this.onDelete,
   });
@@ -615,6 +687,12 @@ class _ProfileHeader extends StatelessWidget {
             icon: Icons.ac_unit,
           )
         : null;
+    final statementButton = ErpButton(
+      label: strings.t('Statement', 'كشف حساب'),
+      icon: Icons.receipt_long_outlined,
+      variant: ErpButtonVariant.secondary,
+      onPressed: onStatement,
+    );
     final addButton = ErpButton(
       label: strings.t('Add Transaction', 'إضافة حركة'),
       icon: Icons.add,
@@ -626,6 +704,8 @@ class _ProfileHeader extends StatelessWidget {
       icon: const Icon(Icons.more_vert, size: 18),
       onSelected: (action) {
         switch (action) {
+          case 'settle':
+            onSettle?.call();
           case 'edit':
             onEdit();
           case 'delete':
@@ -633,6 +713,16 @@ class _ProfileHeader extends StatelessWidget {
         }
       },
       itemBuilder: (menuCtx) => [
+        if (onSettle != null)
+          PopupMenuItem(
+            value: 'settle',
+            child: _menuRow(
+              menuCtx,
+              Icons.price_check_outlined,
+              strings.t('Settle Account', 'تصفية الحساب'),
+              color: ErpColors.success,
+            ),
+          ),
         PopupMenuItem(
           value: 'edit',
           child: _menuRow(
@@ -673,12 +763,14 @@ class _ProfileHeader extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: ErpSpacing.sm),
-                Row(
+                Wrap(
+                  spacing: ErpSpacing.xs,
+                  runSpacing: ErpSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     if (status != null) status,
-                    const Spacer(),
+                    statementButton,
                     addButton,
-                    const SizedBox(width: ErpSpacing.xs),
                     actionsButton,
                   ],
                 ),
@@ -694,6 +786,8 @@ class _ProfileHeader extends StatelessWidget {
                 status,
                 const SizedBox(width: ErpSpacing.sm),
               ],
+              statementButton,
+              const SizedBox(width: ErpSpacing.xs),
               addButton,
               const SizedBox(width: ErpSpacing.xs),
               actionsButton,

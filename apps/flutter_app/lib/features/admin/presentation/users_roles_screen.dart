@@ -189,7 +189,15 @@ class _UsersRolesScreenState extends ConsumerState<UsersRolesScreen>
     final strings = ErpStrings.of(context);
     final roles = await ref.read(adminRolesProvider.future);
     final workspace = await ref.read(workspaceInfoProvider.future);
-    if (!mounted || roles.isEmpty) return;
+    if (!mounted) return;
+    if (roles.isEmpty) {
+      ErpToast.show(
+        context,
+        strings.t('Please wait for roles to load or create a role first', 'يرجى الانتظار لتحميل الأدوار أو إنشاء دور أولاً'),
+        tone: ErpBadgeTone.warning,
+      );
+      return;
+    }
 
     final usernameCtrl = TextEditingController();
     final fullNameCtrl = TextEditingController();
@@ -623,8 +631,6 @@ class _UsersRolesScreenState extends ConsumerState<UsersRolesScreen>
             ),
             child: TabBar(
               controller: _tabController,
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
               tabs: [
                 Tab(text: strings.t('Users', 'المستخدمون')),
                 Tab(text: strings.t('Roles & Permissions', 'الأدوار والصلاحيات')),

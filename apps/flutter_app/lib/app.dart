@@ -8,6 +8,7 @@ import 'core/router/app_router.dart';
 import 'core/sync/sync_engine.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
+import 'features/auth/presentation/auth_provider.dart';
 
 /// Root Material 3 application widget wiring GoRouter, live customizable light/dark themes,
 /// global font scaling, English/Arabic (LTR/RTL) localization delegates, and the
@@ -20,12 +21,15 @@ class GroceryErpApp extends ConsumerStatefulWidget {
 }
 
 /// State that restores the persisted outbox on start and drains it when the network returns.
-class _GroceryErpAppState extends ConsumerState<GroceryErpApp> {
+class _GroceryErpAppState extends ConsumerState<GroceryErpApp>
+    with WidgetsBindingObserver {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    Future.microtask(() => ref.read(authProvider.notifier).verifyActiveLicenseOrLogout());
     // Restore queued mutations from Drift and replay due ones once the app is up
     ref.read(syncStatusProvider.notifier).initialize();
     // Flip the sync state and drain the queue whenever connectivity returns
@@ -40,7 +44,15 @@ class _GroceryErpAppState extends ConsumerState<GroceryErpApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(authProvider.notifier).verifyActiveLicenseOrLogout();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     // Stop listening to platform connectivity events
     _connectivitySubscription?.cancel();
     super.dispose();

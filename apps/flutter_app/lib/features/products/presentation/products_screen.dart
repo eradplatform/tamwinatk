@@ -67,7 +67,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     );
     final skuCtrl = TextEditingController(text: existing?.sku ?? '');
     final taxCtrl = TextEditingController(
-      text: existing != null ? existing.taxRate.toString() : '15.00',
+      text: '0',
     );
     final minStockCtrl = TextEditingController(
       text: existing != null ? existing.minStockLevel.toString() : '5',
@@ -284,7 +284,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               tilePadding: EdgeInsets.zero,
               childrenPadding: const EdgeInsets.only(top: ErpSpacing.xs),
               title: Text(
-                strings.t('Additional Options (Unit, SKU, Brand, Tax)', 'خيارات إضافية (الوحدة، SKU، الضريبة)'),
+                strings.t('Additional Options (Unit, SKU, Brand)', 'خيارات إضافية (الوحدة، SKU، المخزون)'),
                 style: ErpTypography.caption(ctx),
               ),
               children: [
@@ -324,24 +324,10 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   hintText: 'SKU-0001',
                 ),
                 const SizedBox(height: ErpSpacing.sm),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ErpTextField(
-                        label: strings.t('Tax %', 'الضريبة %'),
-                        controller: taxCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      ),
-                    ),
-                    const SizedBox(width: ErpSpacing.sm),
-                    Expanded(
-                      child: ErpTextField(
-                        label: strings.t('Min Stock', 'الحد الأدنى للمخزون'),
-                        controller: minStockCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      ),
-                    ),
-                  ],
+                ErpTextField(
+                  label: strings.t('Min Stock', 'الحد الأدنى للمخزون'),
+                  controller: minStockCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 ),
                 const SizedBox(height: ErpSpacing.xs),
                 Wrap(

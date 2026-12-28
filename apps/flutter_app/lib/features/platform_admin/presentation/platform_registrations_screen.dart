@@ -25,13 +25,18 @@ class _PlatformRegistrationsScreenState extends ConsumerState<PlatformRegistrati
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final data = await callSaasAdmin(ref, 'list_registrations', {'status': _status}) as Map<String, dynamic>;
+      final data = await callSaasAdmin(
+        ref,
+        'list_registrations',
+        {'status': _status},
+        forceRefresh,
+      ) as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {
         _items = (data['items'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
@@ -213,7 +218,7 @@ class _PlatformRegistrationsScreenState extends ConsumerState<PlatformRegistrati
             title: strings.t('Registration Approvals', 'طلبات التسجيل والموافقات'),
             subtitle: strings.t('Review Google/Email customer signups before granting access', 'مراجعة طلبات تسجيل العملاء الجدد والموافقة عليها أو رفضها'),
             actions: [
-              ErpButton(label: strings.t('Refresh', 'تحديث'), icon: Icons.refresh_rounded, variant: ErpButtonVariant.secondary, onPressed: _load),
+              ErpButton(label: strings.t('Refresh', 'تحديث'), icon: Icons.refresh_rounded, variant: ErpButtonVariant.secondary, onPressed: () => _load(forceRefresh: true)),
             ],
           ),
           const SizedBox(height: ErpSpacing.md),
@@ -253,7 +258,7 @@ class _PlatformRegistrationsScreenState extends ConsumerState<PlatformRegistrati
           if (_loading)
             const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()))
           else if (_error != null)
-            ErpErrorState(title: strings.t('Error loading registrations', 'خطأ في تحميل الطلبات'), message: _error!, onRetry: _load)
+            ErpErrorState(title: strings.t('Error loading registrations', 'خطأ في تحميل الطلبات'), message: _error!, onRetry: () => _load(forceRefresh: true))
           else if (filtered.isEmpty)
             ErpEmptyState(icon: Icons.how_to_reg_outlined, title: strings.t('No registrations found', 'لا توجد طلبات مطابقة'))
           else

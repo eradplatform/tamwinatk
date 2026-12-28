@@ -8,6 +8,7 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/supabase/supabase_client_config.dart';
 import '../../../core/sync/supabase_sync_service.dart';
 import '../data/auth_session_storage.dart';
+import '../data/google_auth_service.dart';
 
 /// Immutable authentication session state holding JWT token, identity, tenant context,
 /// RBAC permissions, and active subscription entitlements.
@@ -70,7 +71,12 @@ class AuthState {
     if (permissions.contains('*') || role == 'SuperAdmin' || roleCode == 'SUPER_ADMIN') {
       return true;
     }
-    return permissions.contains(code);
+    if (permissions.contains(code)) return true;
+    if (code.endsWith('.view')) {
+      final manage = code.replaceFirst(RegExp(r'\.view$'), '.manage');
+      if (permissions.contains(manage)) return true;
+    }
+    return false;
   }
 
   /// Checks whether the active subscription enables a specific feature flag.
@@ -201,6 +207,25 @@ class AuthNotifier extends Notifier<AuthState> {
         if (decoded is Map<String, dynamic>) {
           final restored = AuthState.fromJson(decoded);
           if (restored.accessToken != null && restored.accessToken!.isNotEmpty) {
+            // Non-admin store sessions MUST have a valid, non-expired license.
+            final requiresLicense = !restored.isPlatformAdmin &&
+                restored.roleCode != 'PENDING_APPROVAL' &&
+                restored.roleCode != 'NEEDS_ACTIVATION';
+            if (requiresLicense) {
+              final lic = SignedLicenseService.instance.loadLicense();
+              final nowUtc = DateTime.now().toUtc();
+              final trusted = SignedLicenseService.instance.getLastTrustedServerTime();
+              final effectiveNow = (trusted != null && trusted.isAfter(nowUtc)) ? trusted : nowUtc;
+              final clockTampered = trusted != null &&
+                  nowUtc.isBefore(trusted.subtract(const Duration(minutes: 2)));
+              final exp = lic?.expiresAt;
+              if (lic == null || exp == null || !effectiveNow.isBefore(exp) || clockTampered) {
+                SignedLicenseService.instance.clearLicense();
+                clearStoredAuthJson();
+                return const AuthState();
+              }
+              Future.microtask(verifyActiveLicenseOrLogout);
+            }
             return restored;
           }
         }
@@ -209,6 +234,30 @@ class AuthNotifier extends Notifier<AuthState> {
       }
     }
     return const AuthState();
+  }
+
+  /// Verifies the local signed license for active store sessions and logs out
+  /// immediately (erasing the expired token) if it is missing, tampered, or expired.
+  Future<void> verifyActiveLicenseOrLogout() async {
+    if (state.accessToken == null ||
+        state.isPlatformAdmin ||
+        state.roleCode == 'PENDING_APPROVAL' ||
+        state.roleCode == 'NEEDS_ACTIVATION') {
+      return;
+    }
+    final check = await SignedLicenseService.instance.verifyLocalLicense();
+    if (!check.valid) {
+      if (check.expired ||
+          check.reason == 'LICENSE_EXPIRED' ||
+          check.reason == 'INVALID_LICENSE_SIGNATURE' ||
+          check.reason == 'DEVICE_MISMATCH') {
+        SignedLicenseService.instance.clearLicense();
+      }
+      clearStoredAuthJson();
+      state = const AuthState(
+        error: 'انتهت صلاحية الاشتراك / التوكن. يرجى الاشتراك وتفعيل الجهاز مرة أخرى.',
+      );
+    }
   }
 
   String _extractError(Object error, String fallback) {
@@ -251,6 +300,10 @@ class AuthNotifier extends Notifier<AuthState> {
           saveStoredAuthJson(jsonEncode(state.toJson()));
           return true;
         }
+        if (licCheck.expired || licCheck.reason == 'LICENSE_EXPIRED') {
+          SignedLicenseService.instance.clearLicense();
+          clearStoredAuthJson();
+        }
       }
 
       final dio = ref.read(dioProvider);
@@ -258,6 +311,9 @@ class AuthNotifier extends Notifier<AuthState> {
         if (trimmed.contains('@')) {
           final okSupabase = await _loginWithSupabasePassword(trimmed, password);
           if (okSupabase) return true;
+          if (state.error != null && state.error!.isNotEmpty) {
+            return false;
+          }
         }
         final okOffline = await loginOffline(trimmed, password);
         if (okOffline) return true;
@@ -311,11 +367,19 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<bool> loginOffline(String username, String password) async {
     final licCheck = await SignedLicenseService.instance.verifyLocalLicense();
     if (!licCheck.valid) {
+      if (licCheck.expired ||
+          licCheck.reason == 'LICENSE_EXPIRED' ||
+          licCheck.reason == 'INVALID_LICENSE_SIGNATURE') {
+        SignedLicenseService.instance.clearLicense();
+        clearStoredAuthJson();
+      }
       final msg = switch (licCheck.reason) {
         'NO_LICENSE_INSTALLED' =>
-          'لا يوجد ترخيص محلي على هذا الجهاز. سجل الدخول بالإنترنت أو فعّل الجهاز برمز جديد.',
-        'OFFLINE_LICENSE_EXPIRED' =>
-          'انتهت صلاحية الترخيص المحلي. يرجى التجديد وإعادة التفعيل.',
+          'لا يوجد ترخيص صالح على هذا الجهاز. يرجى الاشتراك وتفعيل الجهاز برمز جديد.',
+        'LICENSE_EXPIRED' || 'OFFLINE_LICENSE_EXPIRED' =>
+          'انتهت صلاحية الاشتراك / التوكن وتم مسحه. يرجى التجديد وإعادة التفعيل برمز جديد.',
+        'CLOCK_ROLLBACK_DETECTED' =>
+          'تم اكتشاف تغيير في ساعة الجهاز. يرجى ضبط التاريخ والوقت والاتصال بالإنترنت.',
         _ => licCheck.reason ?? 'OFFLINE_LICENSE_INVALID',
       };
       state = state.copyWith(isLoading: false, error: msg);
@@ -539,15 +603,23 @@ class AuthNotifier extends Notifier<AuthState> {
     final fullName = (meta['full_name'] ?? meta['name'] ?? email).toString();
 
     if (isAdmin) {
+      final adminInfo = statusData['platformAdmin'] as Map<String, dynamic>?;
+      final adminPerms = (adminInfo?['permissions'] as List<dynamic>? ?? const ['*'])
+          .map((e) => e.toString())
+          .toList();
+      final adminName = (adminInfo?['fullName']?.toString().trim().isNotEmpty == true)
+          ? adminInfo!['fullName'].toString()
+          : fullName;
+      final adminRole = (adminInfo?['roleName'] ?? 'SUPER_ADMIN').toString();
       state = AuthState(
         accessToken: accessToken,
         refreshToken: refreshToken,
         username: email,
-        fullName: fullName,
-        role: 'PlatformAdmin',
+        fullName: adminName,
+        role: adminRole,
         roleCode: 'PLATFORM_ADMIN',
         isPlatformAdmin: true,
-        permissions: const ['*'],
+        permissions: adminPerms.isEmpty ? const ['*'] : adminPerms,
         entitlements: const {'pos': true, 'inventory': true, 'reports': true},
         isLoading: false,
       );
@@ -599,7 +671,30 @@ class AuthNotifier extends Notifier<AuthState> {
       return false;
     }
 
+    final sub = statusData['subscription'] as Map<String, dynamic>?;
+    if (sub != null) {
+      final subStatus = (sub['status'] ?? '').toString().toUpperCase();
+      final subExp = DateTime.tryParse((sub['expires_at'] ?? '').toString())?.toUtc();
+      if (subStatus == 'EXPIRED' ||
+          subStatus == 'CANCELLED' ||
+          subStatus == 'SUSPENDED' ||
+          (subExp != null && !DateTime.now().toUtc().isBefore(subExp))) {
+        SignedLicenseService.instance.clearLicense();
+        clearStoredAuthJson();
+        state = state.copyWith(
+          isLoading: false,
+          error: 'انتهت صلاحية اشتراكك. يرجى التجديد لدى الإدارة للحصول على رمز تفعيل جديد.',
+        );
+        return false;
+      }
+    }
+
     var licCheck = await SignedLicenseService.instance.verifyLocalLicense();
+    final wasExpired = licCheck.expired || licCheck.reason == 'LICENSE_EXPIRED';
+    if (wasExpired) {
+      SignedLicenseService.instance.clearLicense();
+      clearStoredAuthJson();
+    }
     var lic = SignedLicenseService.instance.loadLicense();
     if (!licCheck.valid) {
       try {
@@ -610,7 +705,30 @@ class AuthNotifier extends Notifier<AuthState> {
         if (lic != null) {
           licCheck = await SignedLicenseService.instance.verifyLocalLicense();
         }
-      } catch (_) {}
+      } catch (e) {
+        final errText = _extractError(e, '').toUpperCase();
+        if (errText.contains('EXPIRED') ||
+            errText.contains('SUBSCRIPTION') ||
+            errText.contains('SUSPENDED') ||
+            wasExpired) {
+          SignedLicenseService.instance.clearLicense();
+          clearStoredAuthJson();
+          state = state.copyWith(
+            isLoading: false,
+            error: 'انتهت صلاحية الاشتراك / التوكن. يرجى التجديد وإعادة التفعيل برمز جديد.',
+          );
+          return false;
+        }
+      }
+    }
+    if (!licCheck.valid && wasExpired) {
+      SignedLicenseService.instance.clearLicense();
+      clearStoredAuthJson();
+      state = state.copyWith(
+        isLoading: false,
+        error: 'انتهت صلاحية الاشتراك / التوكن. يرجى التجديد وإعادة التفعيل برمز جديد.',
+      );
+      return false;
     }
     final resolvedTenantId =
         tenant?['id']?.toString() ?? reg?['tenant_id']?.toString() ?? lic?.tenantId ?? '';
@@ -685,9 +803,23 @@ class AuthNotifier extends Notifier<AuthState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final authDio = SupabaseClientConfig.createAuthDio();
+      bool hasNonceInToken = false;
+      try {
+        final parts = idToken.split('.');
+        if (parts.length == 3) {
+          final normalized = base64Url.normalize(parts[1]);
+          final claims = jsonDecode(utf8.decode(base64Url.decode(normalized))) as Map<String, dynamic>;
+          hasNonceInToken = claims['nonce'] != null && claims['nonce'].toString().isNotEmpty;
+        }
+      } catch (_) {}
+      final rawNonce = GoogleAuthService.instance.rawNonce;
       final res = await authDio.post(
         '/token?grant_type=id_token',
-        data: {'provider': 'google', 'id_token': idToken},
+        data: {
+          'provider': 'google',
+          'id_token': idToken,
+          if (hasNonceInToken && rawNonce != null && rawNonce.isNotEmpty) 'nonce': rawNonce,
+        },
       );
       final data = res.data as Map<String, dynamic>;
       final token = data['access_token']?.toString();

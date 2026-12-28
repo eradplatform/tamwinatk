@@ -18,7 +18,10 @@ class PlatformDashboardScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: RefreshIndicator(
-        onRefresh: () async => ref.invalidate(platformDashboardProvider),
+        onRefresh: () async {
+          invalidatePlatformAdminCache();
+          ref.invalidate(platformDashboardProvider);
+        },
         child: ListView(
           padding: const EdgeInsets.all(ErpSpacing.lg),
           children: [
@@ -33,7 +36,10 @@ class PlatformDashboardScreen extends ConsumerWidget {
                   label: strings.t('Refresh', 'تحديث'),
                   icon: Icons.refresh_rounded,
                   variant: ErpButtonVariant.secondary,
-                  onPressed: () => ref.invalidate(platformDashboardProvider),
+                  onPressed: () {
+                    invalidatePlatformAdminCache();
+                    ref.invalidate(platformDashboardProvider);
+                  },
                 ),
               ],
             ),
@@ -43,7 +49,10 @@ class PlatformDashboardScreen extends ConsumerWidget {
               error: (e, _) => ErpErrorState(
                 title: strings.t('Unable to load platform dashboard', 'تعذر تحميل لوحة المنصة'),
                 message: e.toString(),
-                onRetry: () => ref.invalidate(platformDashboardProvider),
+                onRetry: () {
+                  invalidatePlatformAdminCache();
+                  ref.invalidate(platformDashboardProvider);
+                },
               ),
               data: (data) {
                 final upcoming = (data['upcomingExpirations'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();

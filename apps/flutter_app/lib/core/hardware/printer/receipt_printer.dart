@@ -69,7 +69,6 @@ String buildReceiptHtml({
   final lAmount = isArabic ? 'الإجمالي' : 'Amount';
   final lSubtotal = isArabic ? 'المجموع الفرعي' : 'Subtotal';
   final lDiscount = isArabic ? 'الخصم' : 'Discount';
-  final lTax = isArabic ? 'الضريبة' : 'Tax';
   final lTotal = isArabic ? 'الإجمالي النهائي' : 'Total';
   final lPaid = isArabic ? 'المدفوع' : 'Paid';
   final lChange = isArabic ? 'الباقي للعميل' : 'Change';
@@ -123,7 +122,6 @@ String buildReceiptHtml({
   <div class="sep"></div>
   <div class="sum-row"><span>$lSubtotal</span><span>${_escapeHtml(subtotal)}</span></div>
   ${discount != '0.00' && discount != '0' ? '<div class="sum-row"><span>$lDiscount</span><span>-${_escapeHtml(discount)}</span></div>' : ''}
-  <div class="sum-row"><span>$lTax</span><span>${_escapeHtml(tax)}</span></div>
   <div class="sum-row sum-total"><span>$lTotal</span><span>${_escapeHtml(total)}</span></div>
   <div class="sum-row"><span>$lPaid</span><span>${_escapeHtml(paid)}</span></div>
   ${change != '0.00' && change != '0' ? '<div class="sum-row"><span>$lChange</span><span>${_escapeHtml(change)}</span></div>' : ''}

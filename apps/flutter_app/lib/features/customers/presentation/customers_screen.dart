@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/l10n/erp_strings.dart';
 import '../../../core/network/dio_client.dart';
+import 'customer_statement_dialog.dart';
 import 'edit_customer_dialog.dart';
 
 /// Fetches paginated active customers from GET /customers.
@@ -204,8 +205,11 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> with SingleTi
               onRetry: () => drawerRef.invalidate(customerLedgerProvider(customerId)),
             ),
             data: (ledger) {
-              final bal = double.tryParse((ledger['balance'] ?? '0').toString()) ?? 0;
-              final limit = double.tryParse((ledger['creditLimit'] ?? '0').toString()) ?? 0;
+              final custObj = ledger['customer'] is Map
+                  ? Map<String, dynamic>.from(ledger['customer'] as Map)
+                  : ledger;
+              final bal = double.tryParse((custObj['balance'] ?? '0').toString()) ?? 0;
+              final limit = double.tryParse((custObj['creditLimit'] ?? '0').toString()) ?? 0;
               final txns = (ledger['transactions'] as List<dynamic>? ?? [])
                   .cast<Map<String, dynamic>>();
 
@@ -218,6 +222,17 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> with SingleTi
                     icon: Icons.account_balance_wallet_outlined,
                     iconColor: bal > 0 ? ErpColors.warning : ErpColors.success,
                     subtitle: strings.t('Limit: ${limit.toStringAsFixed(2)}', 'الحد: ${limit.toStringAsFixed(2)}'),
+                  ),
+                  const SizedBox(height: ErpSpacing.sm),
+                  ErpButton(
+                    label: strings.t('Account Statement / Share PDF', 'كشف حساب / مشاركة PDF'),
+                    icon: Icons.picture_as_pdf_outlined,
+                    variant: ErpButtonVariant.secondary,
+                    onPressed: () => showCustomerStatementDialog(
+                      context: drawerCtx,
+                      ref: drawerRef,
+                      ledger: ledger,
+                    ),
                   ),
                   const SizedBox(height: ErpSpacing.md),
                   Text(strings.t('Record Account Payment', 'تسجيل دفعة حساب'), style: ErpTypography.h3(drawerCtx)),

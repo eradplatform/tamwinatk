@@ -32,11 +32,10 @@ class PosCartItem {
   Decimal get lineSubtotal => unitPrice * quantity;
   /// Net taxable line amount after subtracting line discount.
   Decimal get taxableAmount => lineSubtotal - discountAmount;
-  /// Line tax rounded to 4 decimal places for exact financial consistency.
-  Decimal get taxAmount =>
-      (taxableAmount * taxRate * Decimal.parse('0.01')).round(scale: 4);
-  /// Final payable line total including tax.
-  Decimal get lineTotal => taxableAmount + taxAmount;
+  /// Line tax is disabled (always 0).
+  Decimal get taxAmount => Decimal.zero;
+  /// Final payable line total.
+  Decimal get lineTotal => taxableAmount;
 
   /// Returns a copy of this line item with updated quantity or discount.
   PosCartItem copyWith({Decimal? quantity, Decimal? discountAmount}) {
@@ -110,10 +109,10 @@ class PosCartState {
   Decimal get itemDiscounts => items.fold(Decimal.zero, (acc, i) => acc + i.discountAmount);
   /// Combined item-level and cart-level discounts.
   Decimal get totalDiscount => itemDiscounts + cartDiscount;
-  /// Sum of calculated tax across all cart items.
-  Decimal get taxTotal => items.fold(Decimal.zero, (acc, i) => acc + i.taxAmount);
+  /// Sum of calculated tax across all cart items (always 0).
+  Decimal get taxTotal => Decimal.zero;
   /// Final grand total payable by the customer.
-  Decimal get grandTotal => subtotal - totalDiscount + taxTotal;
+  Decimal get grandTotal => subtotal - totalDiscount;
   /// Total amount allocated to deferred customer credit (CREDIT).
   Decimal get creditTotal => payments
       .where((p) => p.method == 'CREDIT')

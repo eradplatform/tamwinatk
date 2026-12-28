@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:uuid/uuid.dart';
 import 'google_desktop_signin_stub.dart'
     if (dart.library.io) 'google_desktop_signin.dart' as desktop_flow;
 
@@ -30,6 +33,10 @@ class GoogleAuthService {
   StreamSubscription<GoogleSignInAuthenticationEvent>? _events;
   bool _initialized = false;
   bool _initializing = false;
+  String? _rawNonce;
+
+  /// Raw nonce passed (hashed) to Google Sign-In, required by Supabase `id_token` exchange.
+  String? get rawNonce => _rawNonce;
 
   /// Google sign-in needs the plugin (web, Android, iOS, macOS) or the desktop
   /// system-browser flow (Windows).
@@ -67,10 +74,13 @@ class GoogleAuthService {
     }
     _initializing = true;
     try {
+      _rawNonce ??= const Uuid().v4();
+      final hashedNonce = sha256.convert(utf8.encode(_rawNonce!)).toString();
       final signIn = GoogleSignIn.instance;
       await signIn.initialize(
         clientId: kIsWeb ? googleWebClientId : null,
         serverClientId: googleWebClientId,
+        nonce: hashedNonce,
       );
       _events ??= signIn.authenticationEvents.listen(_onEvent, onError: _onError);
       _initialized = true;

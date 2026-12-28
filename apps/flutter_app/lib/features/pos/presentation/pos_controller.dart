@@ -39,7 +39,7 @@ class PosCartNotifier extends Notifier<PosCartState> {
             unitPrice: product.salePrice,
             quantity: Decimal.one,
             discountAmount: Decimal.zero,
-            taxRate: product.taxRate,
+            taxRate: Decimal.zero,
           ),
         ],
       );

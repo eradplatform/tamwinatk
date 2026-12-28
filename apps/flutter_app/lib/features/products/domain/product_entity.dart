@@ -62,9 +62,9 @@ class CategoryEntity {
       parentName: parent?['name'] as String?,
       name: json['name'] as String? ?? '',
       nameAr: json['nameAr'] as String?,
-      sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
-      productCount: (countMap?['products'] as num?)?.toInt() ?? 0,
-      childCount: (countMap?['children'] as num?)?.toInt() ?? 0,
+      sortOrder: int.tryParse('${json['sortOrder'] ?? 0}') ?? 0,
+      productCount: int.tryParse('${countMap?['products'] ?? 0}') ?? 0,
+      childCount: int.tryParse('${countMap?['children'] ?? 0}') ?? 0,
     );
   }
 }
@@ -209,7 +209,7 @@ class ProductEntity {
           : null,
       taxRate: Decimal.parse((json['taxRate'] ?? '0').toString()),
       minStockLevel: Decimal.parse((json['minStockLevel'] ?? '0').toString()),
-      stockQty: (json['stockQty'] as num?)?.toDouble() ?? 0.0,
+      stockQty: double.tryParse('${json['stockQty'] ?? 0}') ?? 0.0,
       categoryId: json['categoryId'] as String?,
       categoryName: category?['name'] as String?,
       baseUnitId: json['baseUnitId'] as String?,

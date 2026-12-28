@@ -125,4 +125,54 @@ class OfflineAuthService {
     final candidateHash = _hashPassword(password, match.salt);
     return candidateHash == match.passwordHash ? match : null;
   }
+
+  void setUserActive(String tenantId, String username, bool isActive) {
+    final users = loadUsers();
+    final idx = users.indexWhere(
+      (u) =>
+          u.tenantId == tenantId &&
+          u.username.toLowerCase() == username.trim().toLowerCase(),
+    );
+    if (idx >= 0) {
+      final u = users[idx];
+      users[idx] = LocalUserAccount(
+        id: u.id,
+        tenantId: u.tenantId,
+        username: u.username,
+        fullName: u.fullName,
+        roleCode: u.roleCode,
+        permissions: u.permissions,
+        salt: u.salt,
+        passwordHash: u.passwordHash,
+        isActive: isActive,
+      );
+      saveUsers(users);
+    }
+  }
+
+  void resetUserPassword(String tenantId, String username, String newPassword) {
+    final users = loadUsers();
+    final idx = users.indexWhere(
+      (u) =>
+          u.tenantId == tenantId &&
+          u.username.toLowerCase() == username.trim().toLowerCase(),
+    );
+    if (idx >= 0) {
+      final u = users[idx];
+      final salt = const Uuid().v4();
+      final hash = _hashPassword(newPassword, salt);
+      users[idx] = LocalUserAccount(
+        id: u.id,
+        tenantId: u.tenantId,
+        username: u.username,
+        fullName: u.fullName,
+        roleCode: u.roleCode,
+        permissions: u.permissions,
+        salt: salt,
+        passwordHash: hash,
+        isActive: u.isActive,
+      );
+      saveUsers(users);
+    }
+  }
 }

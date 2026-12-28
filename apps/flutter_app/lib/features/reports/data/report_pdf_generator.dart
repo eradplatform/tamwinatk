@@ -42,7 +42,13 @@ class ReportCompanyProfile {
       }
     }
     return ReportCompanyProfile(
-      name: map['store_name'] ?? map['company_name'] ?? map['business_name'] ?? fallbackName,
+      name: map['store_name'] ??
+          map['company_name'] ??
+          map['business_name'] ??
+          map['businessName'] ??
+          map['storeName'] ??
+          map['companyName'] ??
+          fallbackName,
       address: map['address'] ?? map['store_address'],
       phone: map['phone'] ?? map['store_phone'],
       email: map['email'] ?? map['store_email'],
@@ -294,8 +300,6 @@ class ReportPdfGenerator {
       if (profile.address != null && profile.address!.isNotEmpty) profile.address!,
       if (profile.phone != null && profile.phone!.isNotEmpty) profile.phone!,
       if (profile.email != null && profile.email!.isNotEmpty) profile.email!,
-      if (profile.taxNumber != null && profile.taxNumber!.isNotEmpty)
-        '${strings.t('Tax No.', 'الرقم الضريبي')}: ${profile.taxNumber!}',
     ];
 
     final doc = pw.Document(
