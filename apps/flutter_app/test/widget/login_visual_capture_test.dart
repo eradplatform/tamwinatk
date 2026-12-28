@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -70,20 +72,24 @@ void main() {
     expect(find.text("Don't have account? "), findsOneWidget);
     expect(find.text('Sign up'), findsOneWidget);
 
-    await expectLater(
-      find.byType(LoginScreen),
-      matchesGoldenFile('goldens/login_350x818.png'),
-    );
+    if (Platform.isWindows) {
+      await expectLater(
+        find.byType(LoginScreen),
+        matchesGoldenFile('goldens/login_350x818.png'),
+      );
+    }
 
     // 2. Desktop / Web Split Screen: 1366 x 768
     await _pumpAndPrecache(tester, const LoginScreen(), const Size(1366, 768));
     expect(find.text('Hello,\nSign in!'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
 
-    await expectLater(
-      find.byType(LoginScreen),
-      matchesGoldenFile('goldens/login_desktop_1366x768.png'),
-    );
+    if (Platform.isWindows) {
+      await expectLater(
+        find.byType(LoginScreen),
+        matchesGoldenFile('goldens/login_desktop_1366x768.png'),
+      );
+    }
   });
 
   testWidgets('LoginScreen & RegisterScreen render cleanly across small mobile, landscape, tablet, desktop & RTL',

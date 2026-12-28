@@ -56,6 +56,7 @@ jobs:
         run: |
           npx prisma db push --accept-data-loss
           npx ts-node prisma/apply-rls.ts
+          npx ts-node prisma/seed.ts
       # Execute all Jest unit & integration test suites
       - name: Run Jest unit tests
         working-directory: apps/backend
