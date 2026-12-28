@@ -37,6 +37,8 @@ jobs:
       # Execute all Jest unit test suites
       - name: Run Jest unit tests
         working-directory: apps/backend
+        env:
+          DATABASE_URL_TEST: postgresql://postgres:postgres@localhost:5432/grocery_erp_test?schema=public
         run: npm test
 
   # Job 2: Install Flutter packages, run Drift codegen, analyze static types, and run Dart/Flutter tests
