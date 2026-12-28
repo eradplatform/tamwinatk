@@ -53,7 +53,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 1. Default state
-    expect(container.read(uiCustomizationProvider).primaryColor, const Color(0xFF08A99C));
+    expect(container.read(uiCustomizationProvider).primaryColor, const Color(0xFF0D6EFD));
 
     // 2. Apply Stripe Indigo preset
     await tester.tap(find.text('Stripe Indigo'));
@@ -61,7 +61,7 @@ void main() {
     expect(container.read(uiCustomizationProvider).primaryColor, const Color(0xFF4F46E5));
 
     // 3. Apply custom Hex accent color (#FF5500)
-    await tester.enterText(find.widgetWithText(TextField, '#08A99C'), '#FF5500');
+    await tester.enterText(find.byType(TextField).first, '#FF5500');
     await tester.tap(find.text('Apply').first);
     await tester.pumpAndSettle();
     expect(container.read(uiCustomizationProvider).primaryColor, const Color(0xFFFF5500));
@@ -81,7 +81,7 @@ void main() {
     await tester.ensureVisible(find.text('Reset Defaults'));
     await tester.tap(find.text('Reset Defaults'));
     await tester.pumpAndSettle();
-    expect(container.read(uiCustomizationProvider).primaryColor, const Color(0xFF08A99C));
+    expect(container.read(uiCustomizationProvider).primaryColor, const Color(0xFF0D6EFD));
     expect(container.read(uiCustomizationProvider).enableAnimations, isTrue);
   });
 }

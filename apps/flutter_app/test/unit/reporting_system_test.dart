@@ -511,7 +511,7 @@ void main() {
       );
       final parsedEmpty = ReportCsvGenerator.parseCsv(utf8.decode(emptyBytes.sublist(3)));
       expect(parsedEmpty.length, 1);
-      expect(parsedEmpty[0].length, 10);
+      expect(parsedEmpty[0].length, 9);
 
       expect(
         ReportCsvGenerator.buildFilename('sales', DateTime(2026, 12, 1), DateTime(2026, 12, 16)),

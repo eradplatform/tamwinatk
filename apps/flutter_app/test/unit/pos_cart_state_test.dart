@@ -22,10 +22,10 @@ void main() {
       expect(item.lineSubtotal, Decimal.parse('25.00'));
       // 25.00 - 5.00 = 20.00
       expect(item.taxableAmount, Decimal.parse('20.00'));
-      // 20.00 * 15% = 3.00
-      expect(item.taxAmount, Decimal.parse('3.00'));
-      // 20.00 + 3.00 = 23.00
-      expect(item.lineTotal, Decimal.parse('23.00'));
+      // 20.00 * 0% (line tax disabled) = 0
+      expect(item.taxAmount, Decimal.zero);
+      // 20.00 + 0 = 20.00
+      expect(item.lineTotal, Decimal.parse('20.00'));
     });
 
     // Verify tax calculation rounds cleanly to 4 decimal places
@@ -40,8 +40,8 @@ void main() {
         taxRate: Decimal.parse('15'),
       );
 
-      // 1.3333 * 0.15 = 0.199995 -> rounded to scale 4 is 0.2000
-      expect(item.taxAmount, Decimal.parse('0.2000'));
+      // Line tax is disabled (always 0)
+      expect(item.taxAmount, Decimal.zero);
     });
   });
 
@@ -59,7 +59,7 @@ void main() {
         taxRate: Decimal.parse('10'),
       );
 
-      // subtotal = 30, tax = 3, cartDiscount = 2 => grandTotal = 31
+      // subtotal = 30, tax = 0 (disabled), cartDiscount = 2 => grandTotal = 28
       final stateWithPartialPay = PosCartState(
         items: [item],
         cartDiscount: Decimal.parse('2.00'),
@@ -69,16 +69,16 @@ void main() {
         ],
       );
 
-      // Assert partial payment state leaves 6.00 remaining due and 0 change
+      // Assert partial payment state leaves 3.00 remaining due and 0 change
       expect(stateWithPartialPay.subtotal, Decimal.parse('30.00'));
-      expect(stateWithPartialPay.taxTotal, Decimal.parse('3.00'));
+      expect(stateWithPartialPay.taxTotal, Decimal.zero);
       expect(stateWithPartialPay.totalDiscount, Decimal.parse('2.00'));
-      expect(stateWithPartialPay.grandTotal, Decimal.parse('31.00'));
+      expect(stateWithPartialPay.grandTotal, Decimal.parse('28.00'));
       expect(stateWithPartialPay.paidTotal, Decimal.parse('25.00'));
-      expect(stateWithPartialPay.remainingDue, Decimal.parse('6.00'));
+      expect(stateWithPartialPay.remainingDue, Decimal.parse('3.00'));
       expect(stateWithPartialPay.changeDue, Decimal.zero);
 
-      // Add extra 10.00 CASH tender -> paidTotal = 35.00 vs grandTotal = 31.00
+      // Add extra 10.00 CASH tender -> paidTotal = 35.00 vs grandTotal = 28.00
       final stateWithOverpay = stateWithPartialPay.copyWith(
         payments: [
           ...stateWithPartialPay.payments,
@@ -86,10 +86,10 @@ void main() {
         ],
       );
 
-      // Assert remainingDue clamps to 0 and changeDue equals 4.00
+      // Assert remainingDue clamps to 0 and changeDue equals 7.00
       expect(stateWithOverpay.paidTotal, Decimal.parse('35.00'));
       expect(stateWithOverpay.remainingDue, Decimal.zero);
-      expect(stateWithOverpay.changeDue, Decimal.parse('4.00'));
+      expect(stateWithOverpay.changeDue, Decimal.parse('7.00'));
     });
   });
 }

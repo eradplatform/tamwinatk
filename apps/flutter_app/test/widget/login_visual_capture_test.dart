@@ -60,15 +60,15 @@ void main() {
 
     // 1. Mobile Reference Portrait: 350 x 818
     await _pumpAndPrecache(tester, const LoginScreen(), const Size(350, 818));
-    expect(find.text('Grocery\nStore'), findsOneWidget);
-    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Hello,\nSign in!'), findsOneWidget);
+    expect(find.text('Enter your Email'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
     expect(find.text('Remember me'), findsOneWidget);
     expect(find.text('Forgot Password?'), findsOneWidget);
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
     // The Google section only renders when GOOGLE_CLIENT_ID is set at build time.
-    expect(find.text("Don't have an account?"), findsOneWidget);
-    expect(find.text('Register Now'), findsOneWidget);
+    expect(find.text("Don't have account? "), findsOneWidget);
+    expect(find.text('Sign up'), findsOneWidget);
 
     await expectLater(
       find.byType(LoginScreen),
@@ -77,8 +77,8 @@ void main() {
 
     // 2. Desktop / Web Split Screen: 1366 x 768
     await _pumpAndPrecache(tester, const LoginScreen(), const Size(1366, 768));
-    expect(find.text('Welcome back'), findsOneWidget);
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Hello,\nSign in!'), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
 
     await expectLater(
       find.byType(LoginScreen),
@@ -95,27 +95,27 @@ void main() {
     await _pumpAndPrecache(tester, const LoginScreen(), const Size(350, 818));
     await tester.tap(find.text('Remember me'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.text('Sign In'));
     await tester.pumpAndSettle();
     expect(find.text('Please enter your email or username'), findsOneWidget);
     expect(find.text('Please enter your password'), findsOneWidget);
 
     // Small Mobile: 320 x 568 (no RenderFlex overflow)
     await _pumpAndPrecache(tester, const LoginScreen(), const Size(320, 568));
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
 
     // Mobile Landscape Split: 812 x 375
     await _pumpAndPrecache(tester, const LoginScreen(), const Size(812, 375));
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
 
     // Windows 150%-scaled PC / Split Desktop (853 x 540) -> full-width split layout
     await _pumpAndPrecache(tester, const LoginScreen(), const Size(853, 540));
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
 
     // Tablet Portrait Wide (768 x 1024) -> full-width split layout (>= 700px)
     await _pumpAndPrecache(tester, const LoginScreen(), const Size(768, 1024));
-    expect(find.text('Welcome back'), findsOneWidget);
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Hello,\nSign in!'), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
 
     // Arabic RTL Mobile 350x818 & Desktop 1440x900
     await _pumpAndPrecache(tester, const LoginScreen(), const Size(350, 818),
@@ -124,14 +124,14 @@ void main() {
 
     await _pumpAndPrecache(tester, const LoginScreen(), const Size(1440, 900),
         locale: const Locale('ar'));
-    expect(find.text('مرحباً بعودتك'), findsOneWidget);
+    expect(find.text('مرحباً،\nسجل الدخول!'), findsOneWidget);
 
     // RegisterScreen Desktop Split 1440x900 & Mobile 350x818
     await _pumpAndPrecache(tester, const RegisterScreen(), const Size(1440, 900));
-    expect(find.text('Store Registration'), findsOneWidget);
-    expect(find.text('Create Account'), findsOneWidget);
+    expect(find.text('Create Your Account'), findsOneWidget);
+    expect(find.text('Sign up'), findsOneWidget);
 
     await _pumpAndPrecache(tester, const RegisterScreen(), const Size(350, 818));
-    expect(find.text('Create Store'), findsOneWidget);
+    expect(find.text('Create Your Account'), findsOneWidget);
   });
 }

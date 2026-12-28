@@ -783,23 +783,26 @@ class _TopNavBar extends ConsumerWidget {
                       border: Border.all(color: ErpColors.border(context)),
                     ),
                     child: LayoutBuilder(
-                      builder: (ctx, box) => Row(
-                        children: [
-                          Icon(Icons.search, size: 16, color: ErpColors.textMuted(context)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              strings.globalSearchHint,
-                              overflow: TextOverflow.ellipsis,
-                              style: ErpTypography.caption(context),
+                      builder: (ctx, box) {
+                        if (box.maxWidth < 28) return const SizedBox.shrink();
+                        return Row(
+                          children: [
+                            Icon(Icons.search, size: 16, color: ErpColors.textMuted(context)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                strings.globalSearchHint,
+                                overflow: TextOverflow.ellipsis,
+                                style: ErpTypography.caption(context),
+                              ),
                             ),
-                          ),
-                          if (box.maxWidth >= 140) ...[
-                            const SizedBox(width: 6),
-                            const ErpBadge(label: 'Ctrl+K', tone: ErpBadgeTone.neutral),
+                            if (box.maxWidth >= 140) ...[
+                              const SizedBox(width: 6),
+                              const ErpBadge(label: 'Ctrl+K', tone: ErpBadgeTone.neutral),
+                            ],
                           ],
-                        ],
-                      ),
+                        );
+                      },
                     ),
                   ),
                 ),

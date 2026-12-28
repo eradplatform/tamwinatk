@@ -628,74 +628,78 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     onRetry: () => ref.invalidate(backupsListProvider),
                   ),
                   data: (rows) => SingleChildScrollView(
-                    child: ErpDataTable<Map<String, dynamic>>(
-                      rows: rows,
-                      emptyTitle: strings.t('No backup snapshots created yet', 'لا توجد نسخ احتياطية بعد'),
-                      columns: [
-                        ErpColumn(
-                          label: strings.t('Snapshot File', 'ملف النسخة'),
-                          cellBuilder: (r) => Text(
-                            r['fileName']?.toString() ?? '',
-                            style: ErpTypography.h3(context),
-                          ),
+                    child: Column(
+                      children: [
+                        ErpDataTable<Map<String, dynamic>>(
+                          rows: rows,
+                          emptyTitle: strings.t('No backup snapshots created yet', 'لا توجد نسخ احتياطية بعد'),
+                          columns: [
+                            ErpColumn(
+                              label: strings.t('Snapshot File', 'ملف النسخة'),
+                              cellBuilder: (r) => Text(
+                                r['fileName']?.toString() ?? '',
+                                style: ErpTypography.h3(context),
+                              ),
+                            ),
+                            ErpColumn(
+                              label: strings.t('Size', 'الحجم'),
+                              cellBuilder: (r) => Text(
+                                '${r['sizeBytes'] ?? 0} bytes',
+                                style: ErpTypography.body(context),
+                              ),
+                            ),
+                            ErpColumn(
+                              label: strings.t('Created At', 'تاريخ الإنشاء'),
+                              cellBuilder: (r) => Text(
+                                r['createdAt']?.toString().replaceFirst('T', ' ').split('.').first ??
+                                    '—',
+                                style: ErpTypography.caption(context),
+                              ),
+                            ),
+                            ErpColumn(
+                              label: strings.t('Action', 'إجراء'),
+                              cellBuilder: (r) => ErpButton(
+                                label: strings.t('Verify Restore', 'تحقق من الاستعادة'),
+                                variant: ErpButtonVariant.secondary,
+                                onPressed: () => _verifyRestore(r),
+                              ),
+                            ),
+                          ],
                         ),
-                        ErpColumn(
-                          label: strings.t('Size', 'الحجم'),
-                          cellBuilder: (r) => Text(
-                            '${r['sizeBytes'] ?? 0} bytes',
-                            style: ErpTypography.body(context),
-                          ),
-                        ),
-                        ErpColumn(
-                          label: strings.t('Created At', 'تاريخ الإنشاء'),
-                          cellBuilder: (r) => Text(
-                            r['createdAt']?.toString().replaceFirst('T', ' ').split('.').first ??
-                                '—',
-                            style: ErpTypography.caption(context),
-                          ),
-                        ),
-                        ErpColumn(
-                          label: strings.t('Action', 'إجراء'),
-                          cellBuilder: (r) => ErpButton(
-                            label: strings.t('Verify Restore', 'تحقق من الاستعادة'),
-                            variant: ErpButtonVariant.secondary,
-                            onPressed: () => _verifyRestore(r),
+                        const SizedBox(height: ErpSpacing.lg),
+                        ErpCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                strings.t('About Tamwinatak', 'حول تمويناتك'),
+                                style: ErpTypography.h3(context),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                strings.t('Application Identity & Version', 'هوية التطبيق والإصدار'),
+                                style: ErpTypography.caption(context),
+                              ),
+                              const SizedBox(height: ErpSpacing.md),
+                              const Row(
+                                children: [
+                                  TamwinatakBrandMark(
+                                    size: 52,
+                                    showWordmark: true,
+                                    showTagline: true,
+                                  ),
+                                  Spacer(),
+                                  ErpBadge(
+                                    label: 'v1.0.0',
+                                    tone: ErpBadgeTone.primary,
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ),
-                const SizedBox(height: ErpSpacing.lg),
-                ErpCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        strings.t('About Tamwinatak', 'حول تمويناتك'),
-                        style: ErpTypography.h3(context),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        strings.t('Application Identity & Version', 'هوية التطبيق والإصدار'),
-                        style: ErpTypography.caption(context),
-                      ),
-                      const SizedBox(height: ErpSpacing.md),
-                      const Row(
-                        children: [
-                          TamwinatakBrandMark(
-                            size: 52,
-                            showWordmark: true,
-                            showTagline: true,
-                          ),
-                          Spacer(),
-                          ErpBadge(
-                            label: 'v1.0.0',
-                            tone: ErpBadgeTone.primary,
-                          ),
-                        ],
-                      ),
-                    ],
                   ),
                 ),
               ],

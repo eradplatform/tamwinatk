@@ -340,10 +340,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
     expect(find.text('Forgot Password?'), findsOneWidget);
     expect(find.text('Remember me'), findsOneWidget);
-    expect(find.text('Register Now'), findsOneWidget);
+    expect(find.text('Sign up'), findsOneWidget);
 
     // ChangePasswordScreen mismatch validation
     await tester.pumpWidget(

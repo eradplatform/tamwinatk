@@ -218,7 +218,7 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'customer@erad.test');
       await tester.enterText(fields.at(1), 'secret123');
-      await tester.tap(find.byType(ElevatedButton).first);
+      await tester.tap(find.text('Sign In'));
       await tester.pumpAndSettle();
 
       expect(calledErad, true);

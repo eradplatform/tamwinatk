@@ -413,8 +413,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             ),
           ],
           const SizedBox(height: 22),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 strings.t('Already have an account? ', 'لديك حساب بالفعل؟ '),

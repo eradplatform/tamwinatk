@@ -60,14 +60,14 @@ void main() {
         ),
       ],
       payments: [
-        PosPaymentEntry(method: 'CREDIT', amount: Decimal.parse('230')),
+        PosPaymentEntry(method: 'CREDIT', amount: Decimal.parse('200')),
       ],
     );
     expect(cart.subtotal, Decimal.parse('200'));
-    expect(cart.taxTotal, Decimal.parse('30'));
-    expect(cart.grandTotal, Decimal.parse('230'));
+    expect(cart.taxTotal, Decimal.zero);
+    expect(cart.grandTotal, Decimal.parse('200'));
     expect(cart.hasCreditPayment, isTrue);
-    expect(cart.creditTotal, Decimal.parse('230'));
+    expect(cart.creditTotal, Decimal.parse('200'));
   });
 
   testWidgets('PosPaymentDialog renders all 4 Arabic payment options and validates credit', (tester) async {

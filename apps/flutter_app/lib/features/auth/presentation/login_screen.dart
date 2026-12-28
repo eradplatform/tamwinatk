@@ -481,19 +481,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        BluePillButton(
-                          label: strings.t('Sign In', 'تسجيل الدخول'),
-                          isLoading: auth.isLoading,
-                          onPressed: _submit,
+                        Flexible(
+                          child: BluePillButton(
+                            label: strings.t('Sign In', 'تسجيل الدخول'),
+                            isLoading: auth.isLoading,
+                            onPressed: _submit,
+                          ),
                         ),
-                        TextButton(
-                          onPressed: () => _openForgotPasswordDialog(strings),
-                          child: Text(
-                            strings.t('Forgot Password?', 'نسيت كلمة المرور؟'),
-                            style: const TextStyle(
-                              color: BlueAuthPalette.fieldHintDark,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: TextButton(
+                            onPressed: () => _openForgotPasswordDialog(strings),
+                            child: Text(
+                              strings.t('Forgot Password?', 'نسيت كلمة المرور؟'),
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: BlueAuthPalette.fieldHintDark,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ),
@@ -550,8 +556,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
                               strings.t(
