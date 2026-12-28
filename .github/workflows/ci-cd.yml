@@ -99,7 +99,7 @@ jobs:
     # Wait for Flutter tests to pass before building platform binaries
     needs: flutter-test
     # Windows runner is required to compile native Win32/C++ Flutter desktop targets
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       # Check out repository source code
       - uses: actions/checkout@v4
