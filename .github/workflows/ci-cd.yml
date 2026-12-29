@@ -146,7 +146,7 @@ jobs:
             throw "Inno Setup compiler (ISCC.exe) not found."
           }
 
-          $appVersion = "1.0.${{ github.run_number }}"
+          $appVersion = "1.0.0"
           & $iscc "/DMyAppVersion=$appVersion" "windows\installer\grocery_setup.iss"
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
@@ -249,6 +249,7 @@ jobs:
       # Restore packages, run codegen, build unsigned iOS release bundle, and package unsigned IPA
       - working-directory: apps/flutter_app
         run: |
+          if [ ! -d linux ]; then flutter create --platforms=linux .; fi
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
           DEFS=()
@@ -282,6 +283,7 @@ jobs:
           flutter-version: '3.35.7'
       - working-directory: apps/flutter_app
         run: |
+          if [ ! -d linux ]; then flutter create --platforms=linux .; fi
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
           DEFS=()
@@ -312,6 +314,7 @@ jobs:
       # Restore packages, run codegen, and compile Flutter Web release bundle
       - working-directory: apps/flutter_app
         run: |
+          if [ ! -d linux ]; then flutter create --platforms=linux .; fi
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
           DEFS=()
@@ -357,7 +360,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.${{ github.run_number }}"
+          TAG="v1.0.0"
           if [ -f release-artifacts/app-release.apk ]; then
             mv release-artifacts/app-release.apk "release-artifacts/grocery-${TAG}.apk"
           fi
@@ -387,7 +390,7 @@ jobs:
           ERAD_ORIGIN: https://erad.dpdns.org
           ERAD_ADMIN_EMAIL: ${{ secrets.ERAD_ADMIN_EMAIL }}
           ERAD_ADMIN_PASSWORD: ${{ secrets.ERAD_ADMIN_PASSWORD }}
-          RELEASE_VERSION: 1.0.${{ github.run_number }}
+          RELEASE_VERSION: 1.0.0
         run: |
           if [ -z "$ERAD_ADMIN_EMAIL" ] || [ -z "$ERAD_ADMIN_PASSWORD" ]; then
             echo "ERAD admin secrets not configured; relying on webhook/manual review."
@@ -449,7 +452,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.${{ github.run_number }}"
+          TAG="v1.0.0"
           IPA="ios-artifacts/grocery-ios-unsigned.ipa"
           if [ ! -f "$IPA" ]; then
             echo "Missing iOS IPA artifact"
