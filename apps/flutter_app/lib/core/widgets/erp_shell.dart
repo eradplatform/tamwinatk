@@ -352,67 +352,255 @@ class ErpShell extends ConsumerWidget {
               ),
             ],
           ),
-          // Keep the tab bar above the Android navigation bar by padding the
-          // system inset with the bar's own colour.
+          // Curved notched bottom bar with floating purple AI Assistant button
           bottomNavigationBar: isMobile
-              ? ColoredBox(
-                  color: Theme.of(context).colorScheme.surface,
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: bottomInset),
-                    child: NavigationBar(
-                      height: 60,
-                      backgroundColor: Theme.of(context).colorScheme.surface,
-                      selectedIndex: _mobileIndex(currentLocation, auth.isPlatformAdmin),
-                      onDestinationSelected: (idx) {
-                        final mobileRoutes = auth.isPlatformAdmin
-                            ? const [
-                                '/platform-admin/dashboard',
-                                '/platform-admin/registrations',
-                                '/platform-admin/customers',
-                                '/platform-admin/subscriptions',
-                                '/platform-admin/payments',
-                              ]
-                            : const ['/dashboard', '/pos', '/products', '/inventory', '/settings'];
-                        context.go(mobileRoutes[idx]);
-                      },
-                      destinations: auth.isPlatformAdmin
-                          ? [
-                              NavigationDestination(icon: const Icon(Icons.dashboard_customize_outlined), label: strings.t('Platform', 'المنصة')),
-                              NavigationDestination(icon: const Icon(Icons.how_to_reg_outlined), label: strings.t('Requests', 'الطلبات')),
-                              NavigationDestination(icon: const Icon(Icons.storefront_outlined), label: strings.t('Customers', 'العملاء')),
-                              NavigationDestination(icon: const Icon(Icons.card_membership_outlined), label: strings.t('Plans', 'الاشتراكات')),
-                              NavigationDestination(icon: const Icon(Icons.payments_outlined), label: strings.t('Payments', 'المدفوعات')),
-                            ]
-                          : [
-                              NavigationDestination(icon: const Icon(Icons.space_dashboard_outlined), label: strings.navDashboard),
-                              NavigationDestination(icon: const Icon(Icons.point_of_sale_outlined), label: strings.navPos),
-                              NavigationDestination(icon: const Icon(Icons.inventory_2_outlined), label: strings.navProducts),
-                              NavigationDestination(icon: const Icon(Icons.warehouse_outlined), label: strings.navInventory),
-                              NavigationDestination(icon: const Icon(Icons.settings_outlined), label: strings.navSettings),
-                            ],
-                    ),
-                  ),
+              ? _CurvedAiBottomBar(
+                  bottomInset: bottomInset,
+                  currentLocation: currentLocation,
+                  isPlatformAdmin: auth.isPlatformAdmin,
+                  strings: strings,
+                  onNavigate: (route) => context.go(route),
                 )
               : null,
         ),
       ),
     );
   }
+}
 
-  int _mobileIndex(String loc, bool isPlatformAdmin) {
-    if (isPlatformAdmin) {
-      if (loc.startsWith('/platform-admin/registrations')) return 1;
-      if (loc.startsWith('/platform-admin/customers')) return 2;
-      if (loc.startsWith('/platform-admin/subscriptions')) return 3;
-      if (loc.startsWith('/platform-admin/payments')) return 4;
-      return 0;
+class _CurvedAiBottomBar extends StatelessWidget {
+  final double bottomInset;
+  final String currentLocation;
+  final bool isPlatformAdmin;
+  final ErpStrings strings;
+  final void Function(String route) onNavigate;
+
+  const _CurvedAiBottomBar({
+    required this.bottomInset,
+    required this.currentLocation,
+    required this.isPlatformAdmin,
+    required this.strings,
+    required this.onNavigate,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final routes = isPlatformAdmin
+        ? const [
+            '/platform-admin/dashboard',
+            '/platform-admin/registrations',
+            '/platform-admin/customers',
+            '/platform-admin/subscriptions',
+          ]
+        : const ['/dashboard', '/pos', '/products', '/settings'];
+
+    final icons = isPlatformAdmin
+        ? const [
+            Icons.dashboard_customize_outlined,
+            Icons.how_to_reg_outlined,
+            Icons.storefront_outlined,
+            Icons.card_membership_outlined,
+          ]
+        : const [
+            Icons.space_dashboard_outlined,
+            Icons.point_of_sale_outlined,
+            Icons.inventory_2_outlined,
+            Icons.settings_outlined,
+          ];
+
+    final labels = isPlatformAdmin
+        ? [
+            strings.t('Platform', 'المنصة'),
+            strings.t('Requests', 'الطلبات'),
+            strings.t('Customers', 'العملاء'),
+            strings.t('Plans', 'الاشتراكات'),
+          ]
+        : [
+            strings.navDashboard,
+            strings.navPos,
+            strings.navProducts,
+            strings.navSettings,
+          ];
+
+    final rt = ErpThemeRuntime.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isAiActive = currentLocation.startsWith('/ai-agent');
+    final barColor = isDark
+        ? ErpColors.surface(context)
+        : ErpColors.surfaceLight;
+    final borderColor = ErpColors.border(context);
+    final activeColor = ErpColors.primaryOf(context);
+    final inactiveColor = ErpColors.textMuted(context);
+
+    Widget navBtn(int idx) {
+      final active = !isAiActive && currentLocation.startsWith(routes[idx]);
+      return Expanded(
+        child: InkWell(
+          onTap: () => onNavigate(routes[idx]),
+          borderRadius: BorderRadius.circular(ErpRadius.controlOf(context)),
+          child: Tooltip(
+            message: labels[idx],
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icons[idx],
+                  size: 22,
+                  color: active ? activeColor : inactiveColor,
+                ),
+                const SizedBox(height: 4),
+                AnimatedContainer(
+                  duration: rt.enableAnimations
+                      ? const Duration(milliseconds: 180)
+                      : Duration.zero,
+                  width: active ? 16 : 0,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: activeColor,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
     }
-    if (loc.startsWith('/pos')) return 1;
-    if (loc.startsWith('/products')) return 2;
-    if (loc.startsWith('/inventory')) return 3;
-    if (loc.startsWith('/settings')) return 4;
-    return 0;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, 0, 12, bottomInset + 8),
+      child: SizedBox(
+        height: 76,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.bottomCenter,
+          children: [
+            CustomPaint(
+              size: const Size(double.infinity, 60),
+              painter: _NotchedPillPainter(
+                color: barColor,
+                borderColor: borderColor,
+                enableShadows: rt.enableShadows,
+              ),
+              child: SizedBox(
+                height: 60,
+                child: Row(
+                  children: [
+                    navBtn(0),
+                    navBtn(1),
+                    const SizedBox(width: 72),
+                    navBtn(2),
+                    navBtn(3),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              top: 0,
+              child: GestureDetector(
+                onTap: () => onNavigate('/ai-agent'),
+                child: AnimatedContainer(
+                  duration: rt.enableAnimations
+                      ? const Duration(milliseconds: 180)
+                      : Duration.zero,
+                  width: 54,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        ErpColors.primaryLightOf(context),
+                        ErpColors.primaryOf(context),
+                        ErpColors.primaryDarkOf(context),
+                      ],
+                    ),
+                    boxShadow: rt.enableShadows
+                        ? [
+                            BoxShadow(
+                              color: activeColor.withValues(
+                                  alpha: isAiActive ? 0.55 : 0.35),
+                              blurRadius: isAiActive ? 18 : 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ]
+                        : const [],
+                    border: Border.all(
+                      color: isAiActive
+                          ? Colors.white.withValues(alpha: 0.85)
+                          : Colors.white.withValues(alpha: 0.22),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.auto_awesome,
+                    color: Colors.white,
+                    size: 26,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
+}
+
+class _NotchedPillPainter extends CustomPainter {
+  final Color color;
+  final Color borderColor;
+  final bool enableShadows;
+
+  const _NotchedPillPainter({
+    required this.color,
+    required this.borderColor,
+    required this.enableShadows,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final stroke = Paint()
+      ..color = borderColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+
+    const r = 24.0;
+    final w = size.width;
+    final h = size.height;
+    final cx = w / 2;
+
+    final path = Path()
+      ..moveTo(r, 0)
+      ..lineTo(cx - 46, 0)
+      ..cubicTo(cx - 26, 0, cx - 26, 28, cx, 28)
+      ..cubicTo(cx + 26, 28, cx + 26, 0, cx + 46, 0)
+      ..lineTo(w - r, 0)
+      ..quadraticBezierTo(w, 0, w, r)
+      ..lineTo(w, h - r)
+      ..quadraticBezierTo(w, h, w - r, h)
+      ..lineTo(r, h)
+      ..quadraticBezierTo(0, h, 0, h - r)
+      ..lineTo(0, r)
+      ..quadraticBezierTo(0, 0, r, 0)
+      ..close();
+
+    if (enableShadows) {
+      canvas.drawShadow(path, Colors.black.withValues(alpha: 0.28), 8, true);
+    }
+    canvas.drawPath(path, paint);
+    canvas.drawPath(path, stroke);
+  }
+
+  @override
+  bool shouldRepaint(covariant _NotchedPillPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.borderColor != borderColor ||
+      oldDelegate.enableShadows != enableShadows;
 }
 
 void _openCommandPalette(
@@ -811,7 +999,7 @@ class _TopNavBar extends ConsumerWidget {
           else
             const Spacer(),
           const SizedBox(width: ErpSpacing.xs),
-          if (!auth.isPlatformAdmin)
+          if (!auth.isPlatformAdmin && !isMobile)
             Tooltip(
               message: strings.t('Local AI Assistant', 'الوكيل الذكي المحلي'),
               child: InkWell(
@@ -844,7 +1032,7 @@ class _TopNavBar extends ConsumerWidget {
                 ),
               ),
             ),
-          if (!auth.isPlatformAdmin) const SizedBox(width: ErpSpacing.xs),
+          if (!auth.isPlatformAdmin && !isMobile) const SizedBox(width: ErpSpacing.xs),
           // Quick Actions Menu
           PopupMenuButton<String>(
             tooltip: strings.quickActions,
@@ -1328,6 +1516,7 @@ class _SidebarContentState extends State<_SidebarContent> {
     }
 
     return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       padding: const EdgeInsets.symmetric(vertical: ErpSpacing.sm, horizontal: 10),
       itemCount: widget.sections.length,
       itemBuilder: (context, secIdx) {
