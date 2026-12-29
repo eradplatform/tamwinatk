@@ -6,6 +6,8 @@ import '../../../core/widgets/tamwinatak_brand_mark.dart';
 import '../../../core/l10n/erp_strings.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/providers/workspace_provider.dart';
+import '../../../core/services/in_app_updater_platform.dart';
+import '../../../core/services/in_app_updater_service.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/widgets/customize_panel.dart';
 
@@ -288,6 +290,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     }
   }
 
+  Future<void> _handleInAppUpdateButton() async {
+    if (_tabController.index != 0) {
+      _tabController.animateTo(0);
+    }
+    final updater = ref.read(inAppUpdaterProvider.notifier);
+    final current = ref.read(inAppUpdaterProvider);
+    if (current.phase == InAppUpdatePhase.permissionRequired) {
+      await updater.retryInstallDownloaded();
+      return;
+    }
+    await updater.checkAndDownloadInstall();
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = ErpStrings.of(context);
@@ -295,6 +310,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final themeMode = ref.watch(themeModeProvider);
     final settingsAsync = ref.watch(systemSettingsProvider);
     final backupsAsync = ref.watch(backupsListProvider);
+    final updaterState = ref.watch(inAppUpdaterProvider);
+
+    ref.listen<InAppUpdateState>(inAppUpdaterProvider, (prev, next) {
+      if (!mounted || prev?.phase == next.phase) return;
+      if (next.phase == InAppUpdatePhase.failed && next.errorMessage != null) {
+        ErpToast.show(context, next.errorMessage!, tone: ErpBadgeTone.danger);
+      } else if (next.phase == InAppUpdatePhase.permissionRequired) {
+        ErpToast.show(
+          context,
+          strings.t(
+            'Allow "Install unknown apps" permission, then tap Continue Install.',
+            'اسمح بإذن تثبيت التطبيقات من هذا المصدر ثم اضغط متابعة التثبيت.',
+          ),
+          tone: ErpBadgeTone.warning,
+        );
+      } else if (next.phase == InAppUpdatePhase.installerLaunched) {
+        ErpToast.show(
+          context,
+          strings.t(
+            'Update installer launched inside the system.',
+            'تم تشغيل مثبت التحديثات داخل النظام.',
+          ),
+          tone: ErpBadgeTone.success,
+        );
+      }
+    });
 
     return Padding(
       padding: const EdgeInsets.all(ErpSpacing.md),
@@ -314,6 +355,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               spacing: ErpSpacing.xs,
               runSpacing: ErpSpacing.xs,
               children: [
+                ErpButton(
+                  label: strings.t('In-App Update', 'تحديث داخل النظام'),
+                  icon: Icons.system_update_alt_rounded,
+                  isLoading: updaterState.isBusy,
+                  onPressed: updaterState.isBusy ? null : _handleInAppUpdateButton,
+                ),
                 ErpButton(
                   label: strings.t('Scan Condition Alerts', 'فحص التنبيهات'),
                   icon: Icons.radar_outlined,
@@ -430,6 +477,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                         ],
                       ),
                     ),
+                    const SizedBox(height: ErpSpacing.sm),
+                    const _InAppUpdateCard(),
                     const SizedBox(height: ErpSpacing.sm),
                     ErpCard(
                       child: Row(
@@ -681,16 +730,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 style: ErpTypography.caption(context),
                               ),
                               const SizedBox(height: ErpSpacing.md),
-                              const Row(
+                              Row(
                                 children: [
-                                  TamwinatakBrandMark(
+                                  const TamwinatakBrandMark(
                                     size: 52,
                                     showWordmark: true,
                                     showTagline: true,
                                   ),
-                                  Spacer(),
+                                  const Spacer(),
                                   ErpBadge(
-                                    label: 'v1.0.0',
+                                    label: 'v${updaterState.currentVersion}',
                                     tone: ErpBadgeTone.primary,
                                   ),
                                 ],
@@ -706,5 +755,247 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             ),
           ),
         );
+  }
+}
+
+class _InAppUpdateCard extends ConsumerWidget {
+  const _InAppUpdateCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = ErpStrings.of(context);
+    final state = ref.watch(inAppUpdaterProvider);
+    final notifier = ref.read(inAppUpdaterProvider.notifier);
+    final release = state.release;
+    final hasUpdate = release != null &&
+        compareSemanticVersions(release.version, state.currentVersion) > 0;
+    final isDownloading = state.phase == InAppUpdatePhase.downloading;
+    final isChecking = state.phase == InAppUpdatePhase.checking;
+    final isInstalling = state.phase == InAppUpdatePhase.installing;
+    final needsPermission = state.phase == InAppUpdatePhase.permissionRequired;
+    final isWeb = state.platformKind == InAppPlatformKind.web;
+
+    final (String badgeText, ErpBadgeTone badgeTone) = switch (state.phase) {
+      InAppUpdatePhase.idle => (
+          strings.t('Ready to check', 'جاهز للفحص'),
+          ErpBadgeTone.neutral,
+        ),
+      InAppUpdatePhase.checking => (
+          strings.t('Checking ERAD...', 'جاري الفحص...'),
+          ErpBadgeTone.info,
+        ),
+      InAppUpdatePhase.updateAvailable => (
+          strings.t('New Update Available', 'يتوفر تحديث جديد'),
+          ErpBadgeTone.warning,
+        ),
+      InAppUpdatePhase.upToDate => (
+          strings.t('Latest Version', 'أحدث إصدار'),
+          ErpBadgeTone.success,
+        ),
+      InAppUpdatePhase.downloading => (
+          strings.t('Downloading...', 'جاري التحميل...'),
+          ErpBadgeTone.primary,
+        ),
+      InAppUpdatePhase.permissionRequired => (
+          strings.t('Permission Needed', 'مطلوب إذن التثبيت'),
+          ErpBadgeTone.warning,
+        ),
+      InAppUpdatePhase.installing => (
+          strings.t('Installing...', 'جاري التثبيت...'),
+          ErpBadgeTone.info,
+        ),
+      InAppUpdatePhase.installerLaunched => (
+          strings.t('Installer Ready', 'تم فتح المثبت'),
+          ErpBadgeTone.success,
+        ),
+      InAppUpdatePhase.failed => (
+          strings.t('Update Error', 'تعذر التحديث'),
+          ErpBadgeTone.danger,
+        ),
+    };
+
+    final totalBytes =
+        state.totalBytes > 0 ? state.totalBytes : (release?.totalBytes ?? 0);
+    final pct = state.progress != null
+        ? '${(state.progress! * 100).round()}%'
+        : '';
+
+    return ErpCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.system_update_rounded,
+                size: 28,
+                color: ErpColors.primaryOf(context),
+              ),
+              const SizedBox(width: ErpSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.t(
+                        'In-App System Update (ERAD)',
+                        'التحديث والتثبيت داخل النظام (ERAD)',
+                      ),
+                      style: ErpTypography.h3(context),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      strings.t(
+                        'Downloads and installs the latest release directly from erad.dpdns.org/systems/grocery#downloads without leaving the app.',
+                        'يفحص ويحمل ويثبت آخر إصدار مباشرة من erad.dpdns.org/systems/grocery#downloads دون الخروج من النظام.',
+                      ),
+                      style: ErpTypography.caption(context),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: ErpSpacing.sm),
+              ErpBadge(label: badgeText, tone: badgeTone),
+            ],
+          ),
+          const SizedBox(height: ErpSpacing.sm),
+          Wrap(
+            spacing: ErpSpacing.sm,
+            runSpacing: ErpSpacing.xs,
+            children: [
+              ErpBadge(
+                label: strings.t(
+                  'Installed: v${state.currentVersion}',
+                  'المثبت حالياً: v${state.currentVersion}',
+                ),
+                tone: ErpBadgeTone.neutral,
+              ),
+              if (release != null)
+                ErpBadge(
+                  label: strings.t(
+                    'Latest ERAD: ${release.tagName}',
+                    'أحدث نسخة في ERAD: ${release.tagName}',
+                  ),
+                  tone: hasUpdate ? ErpBadgeTone.warning : ErpBadgeTone.success,
+                ),
+              if (release != null && totalBytes > 0)
+                ErpBadge(
+                  label: formatBytesShort(totalBytes),
+                  tone: ErpBadgeTone.info,
+                ),
+            ],
+          ),
+          if (isDownloading || isInstalling) ...[
+            const SizedBox(height: ErpSpacing.md),
+            LinearProgressIndicator(
+              value: isInstalling ? null : state.progress,
+              minHeight: 8,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    isInstalling
+                        ? strings.t(
+                            'Launching system package installer...',
+                            'جاري فتح مثبت التحديثات داخل النظام...',
+                          )
+                        : totalBytes > 0
+                            ? '${formatBytesShort(state.downloadedBytes)} / ${formatBytesShort(totalBytes)} ($pct)'
+                            : strings.t(
+                                'Downloaded ${formatBytesShort(state.downloadedBytes)}...',
+                                'تم تحميل ${formatBytesShort(state.downloadedBytes)}...',
+                              ),
+                    style: ErpTypography.caption(context),
+                  ),
+                ),
+                if (isDownloading)
+                  TextButton.icon(
+                    onPressed: notifier.cancelDownload,
+                    icon: const Icon(Icons.close, size: 16),
+                    label: Text(strings.t('Cancel', 'إلغاء')),
+                  ),
+              ],
+            ),
+          ],
+          if (needsPermission) ...[
+            const SizedBox(height: ErpSpacing.sm),
+            Text(
+              strings.t(
+                'Enable "Install unknown apps" for Tamwinatak in Android settings, then tap Continue Install.',
+                'فعّل خيار "السماح بتثبيت التطبيقات من هذا المصدر" لتمويناتك في إعدادات أندرويد ثم اضغط متابعة التثبيت.',
+              ),
+              style: ErpTypography.caption(context).copyWith(
+                color: ErpColors.warning,
+              ),
+            ),
+          ],
+          if (state.phase == InAppUpdatePhase.failed &&
+              state.errorMessage != null) ...[
+            const SizedBox(height: ErpSpacing.sm),
+            Text(
+              state.errorMessage!,
+              style: ErpTypography.caption(context).copyWith(
+                color: ErpColors.danger,
+              ),
+            ),
+          ],
+          const SizedBox(height: ErpSpacing.md),
+          Wrap(
+            spacing: ErpSpacing.xs,
+            runSpacing: ErpSpacing.xs,
+            children: [
+              ErpButton(
+                label: strings.t('Check for Updates', 'فحص التحديثات'),
+                icon: Icons.refresh_rounded,
+                variant: ErpButtonVariant.secondary,
+                isLoading: isChecking,
+                onPressed: state.isBusy ? null : () => notifier.checkForUpdates(),
+              ),
+              if (needsPermission) ...[
+                ErpButton(
+                  label: strings.t('Open Permission Settings', 'فتح إذن التثبيت'),
+                  icon: Icons.security_rounded,
+                  variant: ErpButtonVariant.secondary,
+                  onPressed: notifier.openInstallPermissionSettings,
+                ),
+                ErpButton(
+                  label: strings.t('Continue Install', 'متابعة التثبيت الآن'),
+                  icon: Icons.install_mobile_rounded,
+                  onPressed: notifier.retryInstallDownloaded,
+                ),
+              ] else
+                ErpButton(
+                  label: isWeb
+                      ? strings.t('Apply Web Update', 'تحديث وتنشيط النظام')
+                      : hasUpdate
+                          ? strings.t(
+                              'Download & Install v${release.version}',
+                              'تحميل وتثبيت v${release.version}',
+                            )
+                          : release != null
+                              ? strings.t(
+                                  'Download & Reinstall (${release.tagName})',
+                                  'تحميل وتثبيت النسخة (${release.tagName})',
+                                )
+                              : strings.t(
+                                  'Update Now (Inside App)',
+                                  'تحديث الآن داخل النظام',
+                                ),
+                  icon: isWeb
+                      ? Icons.system_update_rounded
+                      : Icons.download_for_offline_rounded,
+                  isLoading: isDownloading || isInstalling,
+                  onPressed: state.isBusy
+                      ? null
+                      : () => notifier.checkAndDownloadInstall(),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }
