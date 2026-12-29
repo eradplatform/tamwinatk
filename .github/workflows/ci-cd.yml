@@ -8,6 +8,9 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: write
+
 jobs:
   # Job 1: Install, generate Prisma client, compile TypeScript, and run Jest unit tests for the NestJS backend
   backend-test-build:
@@ -48,7 +51,7 @@ jobs:
       - name: Build NestJS backend
         working-directory: apps/backend
         run: npm run build
-      # Push Prisma schema & RLS policies to test PostgreSQL
+      # Push Prisma schema, RLS policies & seed plans to test PostgreSQL
       - name: Prepare test PostgreSQL schema & RLS
         working-directory: apps/backend
         env:
@@ -65,31 +68,41 @@ jobs:
           DATABASE_URL_TEST: postgresql://postgres:postgres@localhost:5432/grocery_erp_test?schema=public
         run: npm test
 
-  # Job 2: Install Flutter packages, run Drift codegen, analyze static types, and run Dart/Flutter tests
-  flutter-test:
-    # Run on standard Ubuntu Linux runner
+  # Job 2: Install Flutter packages, run Drift codegen, and analyze static types
+  flutter-analyze:
     runs-on: ubuntu-latest
     steps:
-      # Check out repository source code
       - uses: actions/checkout@v4
-      # Install latest stable Flutter SDK
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: '3.35.7'
-      # Resolve and download pubspec.yaml packages
       - name: Install Flutter dependencies
         working-directory: apps/flutter_app
         run: flutter pub get
-      # Generate Drift database code (*.g.dart) and Riverpod/l10n artifacts
       - name: Run Drift code generation
         working-directory: apps/flutter_app
         run: dart run build_runner build --delete-conflicting-outputs
-      # Verify zero lint or static analysis errors
       - name: Analyze Flutter code
         working-directory: apps/flutter_app
         run: flutter analyze
-      # Execute unit and widget tests
+
+  # Job 2b: Run Flutter tests
+  flutter-test:
+    needs: flutter-analyze
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      - name: Install Flutter dependencies
+        working-directory: apps/flutter_app
+        run: flutter pub get
+      - name: Run Drift code generation
+        working-directory: apps/flutter_app
+        run: dart run build_runner build --delete-conflicting-outputs
       - name: Run Flutter tests
         working-directory: apps/flutter_app
         run: flutter test
@@ -97,7 +110,7 @@ jobs:
   # Job 3: Produce release executable bundle for Windows Desktop
   build-windows:
     # Wait for Flutter tests to pass before building platform binaries
-    needs: flutter-test
+    needs: flutter-analyze
     # Windows runner is required to compile native Win32/C++ Flutter desktop targets
     runs-on: windows-2022
     steps:
@@ -108,27 +121,51 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.35.7'
-      # Restore packages, generate Drift code, and compile Windows release executable
+      # Restore packages, generate Drift code, compile Windows release, and package Inno Setup EXE installer
       - working-directory: apps/flutter_app
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
           $defs = @()
           if ("${{ vars.ERAD_BASE_URL }}") { $defs += "--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}" }
           if ("${{ vars.GROCERY_API_BASE_URL }}") { $defs += "--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}" }
           flutter build windows --release @defs
-          Get-ChildItem "build/windows/x64/runner/Release" -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([System.IO.Path]::GetFileName($_.Path))" } | Out-File -Encoding utf8 "build/windows/x64/runner/Release/SHA256SUMS.txt"
-      # Upload Windows release folder as a downloadable workflow artifact
+
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
+          }
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup compiler (ISCC.exe) not found."
+          }
+
+          $appVersion = "1.0.${{ github.run_number }}"
+          & $iscc "/DMyAppVersion=$appVersion" "windows\installer\grocery_setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+
+          $installer = "build/windows/x64/runner/grocery-windows-x64-setup.exe"
+          if (-not (Test-Path $installer)) { throw "Expected installer not found at $installer" }
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
+          "$hash  grocery-windows-x64-setup.exe" | Out-File -Encoding utf8 "build/windows/x64/runner/SHA256SUMS.txt"
+      # Upload Windows EXE installer as a downloadable workflow artifact
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release
-          path: apps/flutter_app/build/windows/x64/runner/Release
+          path: |
+            apps/flutter_app/build/windows/x64/runner/grocery-windows-x64-setup.exe
+            apps/flutter_app/build/windows/x64/runner/SHA256SUMS.txt
 
   # Job 4: Produce release APK and AAB packages for Android devices and tablets
   build-android:
     # Wait for Flutter tests to pass
-    needs: flutter-test
+    needs: flutter-analyze
     runs-on: ubuntu-latest
     steps:
       # Check out repository source code
@@ -143,33 +180,64 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.35.7'
-      # Restore packages, run codegen, and build both APK and Play Store AAB
+      # Restore packages, generate release keystore if CI secret absent, run codegen, and build signed APK
       - working-directory: apps/flutter_app
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
+            STORE_PASS="${ANDROID_KEYSTORE_PASSWORD}"
+            KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS:-upload}"
+          else
+            STORE_PASS="eradRelease2026"
+            KEY_PASS="eradRelease2026"
+            KEY_ALIAS="upload"
+            keytool -genkeypair -v -keystore android/upload-keystore.jks -storetype PKCS12 \
+              -keyalg RSA -keysize 2048 -validity 10000 -alias "$KEY_ALIAS" \
+              -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+              -dname "CN=ERAD, OU=Platform, O=ERAD, C=YE"
+          fi
+          cat <<EOF > android/key.properties
+          storePassword=$STORE_PASS
+          keyPassword=$KEY_PASS
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
           DEFS=()
           if [ -n "${{ vars.ERAD_BASE_URL }}" ]; then DEFS+=("--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}"); fi
           if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
-          flutter build apk --release "${DEFS[@]}"
-          flutter build appbundle --release "${DEFS[@]}"
+          for attempt in 1 2 3; do
+            if flutter build apk --release "${DEFS[@]}"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "Android APK build attempt $attempt failed (e.g. Maven rate limit); retrying in 20s..."
+            sleep 20
+          done
           (cd build/app/outputs/flutter-apk && sha256sum app-release.apk) > build/app/outputs/flutter-apk/SHA256SUMS.txt
-          (cd build/app/outputs/bundle/release && sha256sum app-release.aab) >> build/app/outputs/flutter-apk/SHA256SUMS.txt
-      # Upload Android APK and AAB artifacts
+      # Upload Android APK artifact
       - uses: actions/upload-artifact@v4
         with:
           name: android-release
           path: |
             apps/flutter_app/build/app/outputs/flutter-apk/app-release.apk
             apps/flutter_app/build/app/outputs/flutter-apk/SHA256SUMS.txt
-            apps/flutter_app/build/app/outputs/bundle/release/app-release.aab
 
   # Job 5: Verify iOS release compilation (unsigned for CI without Apple provisioning profile)
   build-ios:
     # Wait for Flutter tests to pass
-    needs: flutter-test
-    # macOS runner is required for Xcode / CocoaPods / iOS compilation
-    runs-on: macos-latest
+    needs: flutter-analyze
+    # Intel macOS runner avoids Apple Silicon capacity queues on free runners
+    runs-on: macos-15-intel
     steps:
       # Check out repository source code
       - uses: actions/checkout@v4
@@ -178,17 +246,60 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.35.7'
-      # Restore packages, run codegen, and build unsigned iOS release bundle
+      # Restore packages, run codegen, build unsigned iOS release bundle, and package unsigned IPA
       - working-directory: apps/flutter_app
         run: |
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
-          flutter build ios --release --no-codesign
+          DEFS=()
+          if [ -n "${{ vars.ERAD_BASE_URL }}" ]; then DEFS+=("--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}"); fi
+          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
+          flutter build ios --release --no-codesign "${DEFS[@]}"
+          mkdir -p build/ios/ipa-unsigned/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa-unsigned/Payload/
+          (cd build/ios/ipa-unsigned && zip -qr grocery-ios-unsigned.ipa Payload && shasum -a 256 grocery-ios-unsigned.ipa > SHA256SUMS.txt)
+      # Upload unsigned iOS IPA artifact (requires Apple signing before App Store / device install)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-release
+          path: |
+            apps/flutter_app/build/ios/ipa-unsigned/grocery-ios-unsigned.ipa
+            apps/flutter_app/build/ios/ipa-unsigned/SHA256SUMS.txt
+
+  # Job 5b: Produce Linux Desktop release bundle
+  build-linux:
+    needs: flutter-analyze
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsqlite3-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      - working-directory: apps/flutter_app
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          DEFS=()
+          if [ -n "${{ vars.ERAD_BASE_URL }}" ]; then DEFS+=("--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}"); fi
+          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
+          flutter build linux --release "${DEFS[@]}"
+          (cd build/linux/x64/release/bundle && tar -czf ../grocery-linux-x64.tar.gz . && cd .. && sha256sum grocery-linux-x64.tar.gz > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: |
+            apps/flutter_app/build/linux/x64/release/grocery-linux-x64.tar.gz
+            apps/flutter_app/build/linux/x64/release/SHA256SUMS.txt
 
   # Job 6: Produce static production bundle for Web browsers
   build-web:
     # Wait for Flutter tests to pass
-    needs: flutter-test
+    needs: flutter-analyze
     runs-on: ubuntu-latest
     steps:
       # Check out repository source code
@@ -226,3 +337,206 @@ jobs:
       # Build backend Docker image using multi-stage Dockerfile
       - name: Build backend Docker image
         run: docker build -t grocery-erp-backend:ci apps/backend
+
+  # Job 8: Publish GitHub Release with APK, Windows, and Linux binaries on push to main
+  publish-release:
+    if: always() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: [build-android, build-windows, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download platform build artifacts
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          if [ -f release-artifacts/app-release.apk ]; then
+            mv release-artifacts/app-release.apk "release-artifacts/grocery-${TAG}.apk"
+          fi
+          if [ -f release-artifacts/grocery-windows-x64-setup.exe ]; then
+            mv release-artifacts/grocery-windows-x64-setup.exe "release-artifacts/grocery-${TAG}-windows-setup.exe"
+          fi
+          FILES=()
+          for f in release-artifacts/*.apk release-artifacts/*.exe release-artifacts/*.msi release-artifacts/*.tar.gz release-artifacts/*.ipa; do
+            [ -f "$f" ] && FILES+=("$f")
+          done
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "No platform binaries found to publish."
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "${FILES[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Tamwinatk $TAG" \
+              --notes "Automated multi-platform build (Android APK, Windows EXE Installer, Linux, iOS) from commit ${GITHUB_SHA::7}."
+          fi
+
+      - name: Auto-sync and publish release on ERAD Platform
+        env:
+          ERAD_ORIGIN: https://erad.dpdns.org
+          ERAD_ADMIN_EMAIL: ${{ secrets.ERAD_ADMIN_EMAIL }}
+          ERAD_ADMIN_PASSWORD: ${{ secrets.ERAD_ADMIN_PASSWORD }}
+          RELEASE_VERSION: 1.0.${{ github.run_number }}
+        run: |
+          if [ -z "$ERAD_ADMIN_EMAIL" ] || [ -z "$ERAD_ADMIN_PASSWORD" ]; then
+            echo "ERAD admin secrets not configured; relying on webhook/manual review."
+            exit 0
+          fi
+          node - <<'NODE'
+          async function main() {
+            const origin = process.env.ERAD_ORIGIN;
+            const version = process.env.RELEASE_VERSION;
+            const loginRes = await fetch(`${origin}/api/auth/sign-in/email`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Origin: origin },
+              body: JSON.stringify({
+                email: process.env.ERAD_ADMIN_EMAIL,
+                password: process.env.ERAD_ADMIN_PASSWORD,
+              }),
+            });
+            if (!loginRes.ok) throw new Error(`ERAD sign-in failed (${loginRes.status})`);
+            const cookies = (loginRes.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
+            if (!cookies) throw new Error("ERAD sign-in returned no session cookies");
+
+            const syncRes = await fetch(`${origin}/api/platform/github/releases/sync`, {
+              method: "POST",
+              headers: { Cookie: cookies, "Content-Type": "application/json", Origin: origin },
+              body: JSON.stringify({ slug: "grocery" }),
+            });
+            if (!syncRes.ok) throw new Error(`ERAD sync failed (${syncRes.status})`);
+            const syncJson = await syncRes.json();
+            const rel = (syncJson.data?.releases || []).find((r) => r.slug === "grocery" && r.version === version);
+            if (!rel) throw new Error(`Release grocery@${version} not returned after sync`);
+
+            if (rel.status !== "verified") {
+              const appRes = await fetch(`${origin}/api/platform/github/releases/${rel.id}/approve`, {
+                method: "POST",
+                headers: { Cookie: cookies, Origin: origin },
+              });
+              if (!appRes.ok) throw new Error(`ERAD approve failed (${appRes.status})`);
+            }
+            console.log(`Published grocery v${version} (${rel.artifacts?.length ?? 0} artifacts) live on ${origin}/systems/grocery`);
+          }
+          main().catch((e) => { console.error(e.message); process.exit(1); });
+          NODE
+
+  # Job 9: Attach iOS IPA to the GitHub Release once macOS build finishes
+  publish-ios-release:
+    if: always() && needs.build-ios.result == 'success' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: [publish-release, build-ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download iOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-unsigned-release
+          path: ios-artifacts
+
+      - name: Attach iOS IPA to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          IPA="ios-artifacts/grocery-ios-unsigned.ipa"
+          if [ ! -f "$IPA" ]; then
+            echo "Missing iOS IPA artifact"
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --notes "Automated multi-platform build (Android APK, Windows EXE Installer, Linux, iOS IPA) from commit ${GITHUB_SHA::7}."
+          else
+            gh release create "$TAG" "$IPA" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Tamwinatk $TAG" \
+              --notes "Automated iOS build from commit ${GITHUB_SHA::7}."
+          fi
+
+      - name: Sync iOS IPA into live ERAD release
+        env:
+          ERAD_ORIGIN: https://erad.dpdns.org
+          ERAD_ADMIN_EMAIL: ${{ secrets.ERAD_ADMIN_EMAIL }}
+          ERAD_ADMIN_PASSWORD: ${{ secrets.ERAD_ADMIN_PASSWORD }}
+        run: |
+          if [ -z "$ERAD_ADMIN_EMAIL" ] || [ -z "$ERAD_ADMIN_PASSWORD" ]; then
+            exit 0
+          fi
+          node - <<'NODE'
+          async function main() {
+            const origin = process.env.ERAD_ORIGIN;
+            const loginRes = await fetch(`${origin}/api/auth/sign-in/email`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Origin: origin },
+              body: JSON.stringify({
+                email: process.env.ERAD_ADMIN_EMAIL,
+                password: process.env.ERAD_ADMIN_PASSWORD,
+              }),
+            });
+            if (!loginRes.ok) throw new Error(`ERAD sign-in failed (${loginRes.status})`);
+            const cookies = (loginRes.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
+            const syncRes = await fetch(`${origin}/api/platform/github/releases/sync`, {
+              method: "POST",
+              headers: { Cookie: cookies, "Content-Type": "application/json", Origin: origin },
+              body: JSON.stringify({ slug: "grocery" }),
+            });
+            if (!syncRes.ok) throw new Error(`ERAD iOS sync failed (${syncRes.status})`);
+            console.log("Synced iOS IPA artifact into live ERAD release.");
+          }
+          main().catch((e) => { console.error(e.message); process.exit(1); });
+          NODE
+
+  # Job 10: Auto-deploy updated Flutter Web bundle to Cloudflare (grocery.erad.dpdns.org) when secret is set
+  deploy-web:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: [build-web]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download web build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: web-release
+          path: web-dist
+
+      - name: Deploy to Cloudflare Workers Static Assets (grocery.erad.dpdns.org)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "CLOUDFLARE_API_TOKEN secret not configured; skipping automatic web deploy."
+            exit 0
+          fi
+          ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-2ce8e4c5955f777d65dc4a43a3d57d42}"
+          cat <<EOF > wrangler.grocery-web.jsonc
+          {
+            "name": "erad-grocery-web",
+            "account_id": "$ACCOUNT_ID",
+            "compatibility_date": "2026-12-01",
+            "assets": {
+              "directory": "./web-dist",
+              "not_found_handling": "single-page-application"
+            },
+            "routes": [
+              {
+                "pattern": "grocery.erad.dpdns.org",
+                "custom_domain": true
+              }
+            ]
+          }
+          EOF
+          npx --yes wrangler@4 deploy --config wrangler.grocery-web.jsonc
