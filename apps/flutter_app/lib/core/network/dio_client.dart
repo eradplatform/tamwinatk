@@ -45,6 +45,7 @@ final dioProvider = Provider<Dio>((ref) {
       onError: (err, handler) {
         final path = err.requestOptions.path;
         if (err.response?.statusCode == 401 &&
+            !(ref.read(authProvider).accessToken?.startsWith('demo-') ?? false) &&
             !path.contains('/auth/login') &&
             !path.contains('/auth/erad-exchange') &&
             !path.contains('/auth/refresh')) {
