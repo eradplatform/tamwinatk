@@ -7,6 +7,14 @@ import 'package:grocery_erp/core/theme/theme_provider.dart';
 import 'package:grocery_erp/core/widgets/customize_panel.dart';
 
 void main() {
+  setUp(() {
+    UiCustomizationNotifier.clearPersistedCustomization();
+  });
+
+  tearDown(() {
+    UiCustomizationNotifier.clearPersistedCustomization();
+  });
+
   testWidgets('CustomizePanelContent updates accent, background, sidebar, sliders & resets cleanly',
       (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
@@ -83,5 +91,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(uiCustomizationProvider).primaryColor, const Color(0xFF0D6EFD));
     expect(container.read(uiCustomizationProvider).enableAnimations, isTrue);
+  });
+
+  test('UI customization, colors, themeMode, and locale persist across app restarts', () {
+    final c1 = ProviderContainer();
+    addTearDown(c1.dispose);
+
+    final notifier1 = c1.read(uiCustomizationProvider.notifier);
+    notifier1.setPrimaryColor(const Color(0xFF10B981));
+    notifier1.setLightCanvas(const Color(0xFFECFDF5));
+    notifier1.setDarkCanvas(const Color(0xFF041A1C));
+    notifier1.setSidebarStyle(ErpSidebarStyle.brandTinted);
+    notifier1.setFontScale(1.15);
+    notifier1.setCardRadius(20.0);
+    notifier1.setDensityScale(0.90);
+    notifier1.setEnableShadows(false);
+    notifier1.setEnableAnimations(false);
+    notifier1.setShowAmbientGlow(false);
+    c1.read(themeModeProvider.notifier).state = ThemeMode.dark;
+    c1.read(localeProvider.notifier).state = const Locale('en');
+
+    // Simulate closing the app and starting with a fresh ProviderContainer
+    final c2 = ProviderContainer();
+    addTearDown(c2.dispose);
+
+    final restored = c2.read(uiCustomizationProvider);
+    expect(restored.primaryColor, const Color(0xFF10B981));
+    expect(restored.lightCanvasColor, const Color(0xFFECFDF5));
+    expect(restored.darkCanvasColor, const Color(0xFF041A1C));
+    expect(restored.sidebarStyle, ErpSidebarStyle.brandTinted);
+    expect(restored.fontScale, closeTo(1.15, 0.001));
+    expect(restored.cardRadius, closeTo(20.0, 0.001));
+    expect(restored.densityScale, closeTo(0.90, 0.001));
+    expect(restored.enableShadows, isFalse);
+    expect(restored.enableAnimations, isFalse);
+    expect(restored.showAmbientGlow, isFalse);
+    expect(c2.read(themeModeProvider), ThemeMode.dark);
+    expect(c2.read(localeProvider).languageCode, 'en');
   });
 }

@@ -1,5 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../storage/local_kv_storage.dart';
+
+const String _kUiCustomizationStorageKey = 'ui_theme_customization_v1';
+const String _kThemeModeStorageKey = 'ui_theme_mode_v1';
+const String _kLocaleStorageKey = 'ui_locale_v1';
 
 /// Visual style choices for the application navigation sidebar.
 enum ErpSidebarStyle { darkExecutive, brandTinted, lightClean, midnightBlack }
@@ -86,6 +94,37 @@ class UiCustomizationState {
         'enableAnimations': enableAnimations,
         'showAmbientGlow': showAmbientGlow,
       };
+
+  /// Reconstructs [UiCustomizationState] safely from persisted JSON storage.
+  factory UiCustomizationState.fromJson(Map<String, dynamic> json) {
+    Color? parseColor(dynamic raw) {
+      if (raw is int) return Color(raw);
+      if (raw is String) {
+        final parsed = int.tryParse(raw);
+        if (parsed != null) return Color(parsed);
+      }
+      return null;
+    }
+
+    final styleName = json['sidebarStyle']?.toString();
+    final parsedStyle = ErpSidebarStyle.values.firstWhere(
+      (s) => s.name == styleName,
+      orElse: () => ErpSidebarStyle.darkExecutive,
+    );
+
+    return UiCustomizationState(
+      primaryColor: parseColor(json['primaryColor']) ?? const Color(0xFF0D6EFD),
+      lightCanvasColor: parseColor(json['lightCanvasColor']),
+      darkCanvasColor: parseColor(json['darkCanvasColor']),
+      sidebarStyle: parsedStyle,
+      fontScale: ((json['fontScale'] as num?)?.toDouble() ?? 1.0).clamp(0.85, 1.30),
+      cardRadius: ((json['cardRadius'] as num?)?.toDouble() ?? 14.0).clamp(4.0, 24.0),
+      densityScale: ((json['densityScale'] as num?)?.toDouble() ?? 1.0).clamp(0.85, 1.20),
+      enableShadows: json['enableShadows'] as bool? ?? true,
+      enableAnimations: json['enableAnimations'] as bool? ?? true,
+      showAmbientGlow: json['showAmbientGlow'] as bool? ?? true,
+    );
+  }
 }
 
 /// Curated one-click theme presets.
@@ -168,10 +207,45 @@ class UiThemePreset {
   ];
 }
 
-/// Riverpod Notifier managing all live UI & theme customization settings.
+/// Riverpod Notifier managing all live UI & theme customization settings
+/// with automatic local persistence across app restarts.
 class UiCustomizationNotifier extends Notifier<UiCustomizationState> {
   @override
-  UiCustomizationState build() => const UiCustomizationState();
+  UiCustomizationState build() {
+    final initial = loadPersistedUiCustomization();
+    listenSelf((_, next) => persistUiCustomization(next));
+    return initial;
+  }
+
+  /// Loads persisted [UiCustomizationState] or falls back to defaults.
+  static UiCustomizationState loadPersistedUiCustomization() {
+    try {
+      final raw = readLocalKv(_kUiCustomizationStorageKey);
+      if (raw == null || raw.isEmpty) return const UiCustomizationState();
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return UiCustomizationState.fromJson(decoded);
+      }
+      if (decoded is Map) {
+        return UiCustomizationState.fromJson(Map<String, dynamic>.from(decoded));
+      }
+    } catch (_) {}
+    return const UiCustomizationState();
+  }
+
+  /// Writes [config] immediately to local persistent KV storage.
+  static void persistUiCustomization(UiCustomizationState config) {
+    try {
+      writeLocalKv(_kUiCustomizationStorageKey, jsonEncode(config.toJson()));
+    } catch (_) {}
+  }
+
+  /// Clears saved UI customization, theme mode, and locale back to defaults.
+  static void clearPersistedCustomization() {
+    deleteLocalKv(_kUiCustomizationStorageKey);
+    deleteLocalKv(_kThemeModeStorageKey);
+    deleteLocalKv(_kLocaleStorageKey);
+  }
 
   void setPrimaryColor(Color color) => state = state.copyWith(primaryColor: color);
 
@@ -203,14 +277,60 @@ class UiCustomizationNotifier extends Notifier<UiCustomizationState> {
   void resetToDefaults() {
     state = const UiCustomizationState();
     ref.read(themeModeProvider.notifier).state = ThemeMode.light;
+    persistUiCustomization(state);
   }
 }
 
-/// Riverpod provider holding the active application ThemeMode (defaults to system preference).
-final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.system);
+ThemeMode _loadSavedThemeMode() {
+  try {
+    final raw = readLocalKv(_kThemeModeStorageKey)?.trim();
+    if (raw != null && raw.isNotEmpty) {
+      return ThemeMode.values.firstWhere(
+        (m) => m.name == raw,
+        orElse: () => ThemeMode.system,
+      );
+    }
+  } catch (_) {}
+  return ThemeMode.system;
+}
 
-/// Riverpod provider holding the active Locale ('ar' RTL default or 'en' LTR).
-final localeProvider = StateProvider<Locale>((ref) => const Locale('ar'));
+void _saveThemeMode(ThemeMode mode) {
+  try {
+    writeLocalKv(_kThemeModeStorageKey, mode.name);
+  } catch (_) {}
+}
+
+Locale _loadSavedLocale() {
+  try {
+    final raw = readLocalKv(_kLocaleStorageKey)?.trim();
+    if (raw == 'en' || raw == 'ar') {
+      return Locale(raw!);
+    }
+  } catch (_) {}
+  return const Locale('ar');
+}
+
+void _saveLocale(Locale locale) {
+  try {
+    writeLocalKv(_kLocaleStorageKey, locale.languageCode);
+  } catch (_) {}
+}
+
+/// Riverpod provider holding the active application ThemeMode, persisted locally.
+final themeModeProvider = StateProvider<ThemeMode>((ref) {
+  final saved = _loadSavedThemeMode();
+  // ignore: deprecated_member_use
+  ref.listenSelf((_, next) => _saveThemeMode(next));
+  return saved;
+});
+
+/// Riverpod provider holding the active Locale ('ar' RTL default or 'en' LTR), persisted locally.
+final localeProvider = StateProvider<Locale>((ref) {
+  final saved = _loadSavedLocale();
+  // ignore: deprecated_member_use
+  ref.listenSelf((_, next) => _saveLocale(next));
+  return saved;
+});
 
 /// Global Riverpod provider holding live UI & theme customization parameters.
 final uiCustomizationProvider =

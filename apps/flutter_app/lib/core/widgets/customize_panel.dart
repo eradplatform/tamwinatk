@@ -84,6 +84,7 @@ class _CustomizePanelContentState extends ConsumerState<CustomizePanelContent> {
 
   Future<void> _saveToServer(UiCustomizationState config, ErpStrings strings) async {
     setState(() => _saving = true);
+    UiCustomizationNotifier.persistUiCustomization(config);
     try {
       await ref.read(dioProvider).patch('/settings', data: {
         'key': 'ui_theme_customization',
@@ -92,7 +93,7 @@ class _CustomizePanelContentState extends ConsumerState<CustomizePanelContent> {
       if (mounted) {
         ErpToast.show(
           context,
-          strings.t('Theme customization saved', 'تم حفظ إعدادات التخصيص'),
+          strings.t('Theme customization saved & synced', 'تم حفظ إعدادات التخصيص بنجاح'),
           tone: ErpBadgeTone.success,
         );
       }
@@ -100,8 +101,8 @@ class _CustomizePanelContentState extends ConsumerState<CustomizePanelContent> {
       if (mounted) {
         ErpToast.show(
           context,
-          strings.t('Applied locally (sign in to save to server)', 'تم التطبيق محلياً'),
-          tone: ErpBadgeTone.info,
+          strings.t('Saved locally on this device', 'تم حفظ التخصيص على جهازك بنجاح'),
+          tone: ErpBadgeTone.success,
         );
       }
     } finally {
