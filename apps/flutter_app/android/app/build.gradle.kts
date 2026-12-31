@@ -57,10 +57,20 @@ android {
 
     defaultConfig {
         applicationId = "org.dpdns.erad.grocery"
-        minSdk = 26
-        targetSdk = flutter.targetSdkVersion
+        minSdk = 24
+        targetSdk = 35
+        multiDexEnabled = true
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     signingConfigs {
@@ -71,6 +81,9 @@ android {
                 storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
                 storePassword = keystoreProperties.getProperty("storePassword")
             }
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
