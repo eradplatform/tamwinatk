@@ -281,6 +281,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // Open the unified phone-style slide-out drawer
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
     expect(find.text('POS'), findsOneWidget);
     expect(find.text('Roles & Permissions'), findsNothing);
     expect(find.text('Audit Logs'), findsNothing);
@@ -308,6 +311,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('STARTER'), findsOneWidget);
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
     expect(find.text('Journal Entries'), findsNothing);
     expect(find.text('Stocktaking'), findsNothing);
     expect(find.text('Stock Transfers'), findsNothing);
@@ -318,8 +323,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Frozen Accounts'), findsOneWidget);
 
-    // Toggle sidebar collapse cleanly
-    await tester.tap(find.byTooltip('Toggle Sidebar'));
+    // Close drawer cleanly before tapping top bar controls
+    await tester.tapAt(const Offset(1200, 300));
     await tester.pumpAndSettle();
 
     // Switch EN -> AR (RTL)

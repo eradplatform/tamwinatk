@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=تمويناتك
+Name[en]=Tamwinatk - ERAD Grocery
+Comment=كل احتياجاتك .. في مكان واحد
+Exec=grocery_erp
+Icon=tamwinatak
+Terminal=false
+Type=Application
+Categories=Office;Finance;
+StartupWMClass=org.dpdns.erad.grocery_erp

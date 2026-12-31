@@ -246,54 +246,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 600;
           final card = _buildSignInCard(
             context: context,
             auth: auth,
             strings: strings,
             locale: locale,
-            isWide: isWide,
-            minHeight: isWide ? 660.0 : constraints.maxHeight,
+            minHeight: constraints.maxHeight,
           );
 
-          if (!isWide) {
-            return Scaffold(
-              backgroundColor: BlueAuthPalette.lightCanvas,
-              resizeToAvoidBottomInset: true,
-              body: SingleChildScrollView(
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                child: card,
-              ),
-            );
-          }
-
           return Scaffold(
+            backgroundColor: BlueAuthPalette.lightCanvas,
             resizeToAvoidBottomInset: true,
-            body: BlueGradientBackdrop(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(28),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: BlueAuthPalette.lightCanvas,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.28),
-                              blurRadius: 36,
-                              offset: const Offset(0, 18),
-                            ),
-                          ],
-                        ),
-                        child: card,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            body: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: card,
             ),
           );
         },
@@ -306,11 +272,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     required AuthState auth,
     required ErpStrings strings,
     required Locale locale,
-    required bool isWide,
     required double minHeight,
   }) {
-    final topPad = isWide ? 18.0 : MediaQuery.paddingOf(context).top + 10;
-    final bottomPad = isWide ? 14.0 : MediaQuery.paddingOf(context).bottom + 10;
+    final topPad = MediaQuery.paddingOf(context).top + 10;
+    final bottomPad = MediaQuery.paddingOf(context).bottom + 10;
 
     return Container(
       color: BlueAuthPalette.lightCanvas,
@@ -321,9 +286,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Top Blue Wave Header
+            // Top Blue Wave Header (same across phone, desktop, web, iOS)
             SizedBox(
-              height: isWide ? 185 : 210,
+              height: 210,
               child: Stack(
                 children: [
                   Positioned.fill(
@@ -334,65 +299,73 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                     ),
                   ),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(24, topPad, 24, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 460),
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(24, topPad, 24, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const TamwinatakBrandMark(
-                              size: 32,
-                              showWordmark: true,
-                              showTagline: false,
-                              onDarkBackground: true,
-                            ),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(16),
-                              onTap: () => _toggleLocale(locale),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const TamwinatakBrandMark(
+                                  size: 32,
+                                  showWordmark: true,
+                                  showTagline: false,
+                                  onDarkBackground: true,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.18),
+                                InkWell(
                                   borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Text(
-                                  locale.languageCode == 'en' ? 'عربي' : 'EN',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
+                                  onTap: () => _toggleLocale(locale),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.18),
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: Text(
+                                      locale.languageCode == 'en' ? 'عربي' : 'EN',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ),
                                 ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                            Text(
+                              strings.t('Hello,\nSign in!', 'مرحباً،\nسجل الدخول!'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 28,
+                                height: 1.18,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 18),
-                        Text(
-                          strings.t('Hello,\nSign in!', 'مرحباً،\nسجل الدخول!'),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 28,
-                            height: 1.18,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
 
-            // Middle Form Area
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 8),
-              child: Form(
+            // Middle Form Area (same phone card width centered cleanly on larger viewports)
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 8),
+                  child: Form(
                 key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -539,11 +512,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ],
                 ),
               ),
+                ),
+              ),
             ),
 
-            // Bottom Blue Wave Footer
+            // Bottom Blue Wave Footer (unified across all platforms)
             SizedBox(
-              height: isWide ? 115 : 135,
+              height: 135,
               child: Stack(
                 children: [
                   Positioned.fill(

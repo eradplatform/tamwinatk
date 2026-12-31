@@ -39,17 +39,20 @@ class GoogleAuthService {
   String? get rawNonce => _rawNonce;
 
   /// Google sign-in needs the plugin (web, Android, iOS, macOS) or the desktop
-  /// system-browser flow (Windows).
+  /// system-browser flow (Windows, Linux).
   bool get isSupported =>
       kIsWeb ||
       defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS ||
       defaultTargetPlatform == TargetPlatform.macOS ||
-      defaultTargetPlatform == TargetPlatform.windows;
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.linux;
 
   /// True for a desktop build that signs in through the system browser.
   bool get isDesktopFlow =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux);
 
   /// True when the client ID for this build and platform was passed to the build.
   bool get isConfigured => isDesktopFlow

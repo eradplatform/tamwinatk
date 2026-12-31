@@ -130,7 +130,7 @@ jobs:
           dart run build_runner build --delete-conflicting-outputs
           $defs = @()
           if ("${{ vars.ERAD_BASE_URL }}") { $defs += "--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}" }
-          if ("${{ vars.GROCERY_API_BASE_URL }}") { $defs += "--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}" }
+          if ("${{ vars.GROCERY_API_BASE_URL }}") { $defs += "--dart-define=GROCERY_API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}" }
           if ("${{ vars.GOOGLE_CLIENT_ID }}") { $defs += "--dart-define=GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}" }
           if ("${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}") { $defs += "--dart-define=GOOGLE_DESKTOP_CLIENT_ID=${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}" }
           if ("${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}") { $defs += "--dart-define=GOOGLE_DESKTOP_CLIENT_SECRET=${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}" }
@@ -215,7 +215,7 @@ jobs:
           dart run build_runner build --delete-conflicting-outputs
           DEFS=()
           if [ -n "${{ vars.ERAD_BASE_URL }}" ]; then DEFS+=("--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}"); fi
-          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
+          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=GROCERY_API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
           if [ -n "${{ vars.GOOGLE_CLIENT_ID }}" ]; then DEFS+=("--dart-define=GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}"); fi
           for attempt in 1 2 3; do
             if flutter build apk --release "${DEFS[@]}"; then
@@ -253,12 +253,11 @@ jobs:
       # Restore packages, run codegen, build unsigned iOS release bundle, and package unsigned IPA
       - working-directory: apps/flutter_app
         run: |
-          if [ ! -d linux ]; then flutter create --platforms=linux .; fi
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
           DEFS=()
           if [ -n "${{ vars.ERAD_BASE_URL }}" ]; then DEFS+=("--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}"); fi
-          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
+          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=GROCERY_API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
           if [ -n "${{ vars.GOOGLE_CLIENT_ID }}" ]; then DEFS+=("--dart-define=GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}"); fi
           flutter build ios --release --no-codesign "${DEFS[@]}"
           mkdir -p build/ios/ipa-unsigned/Payload
@@ -288,12 +287,11 @@ jobs:
           flutter-version: '3.35.7'
       - working-directory: apps/flutter_app
         run: |
-          if [ ! -d linux ]; then flutter create --platforms=linux .; fi
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
           DEFS=()
           if [ -n "${{ vars.ERAD_BASE_URL }}" ]; then DEFS+=("--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}"); fi
-          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
+          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=GROCERY_API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
           if [ -n "${{ vars.GOOGLE_CLIENT_ID }}" ]; then DEFS+=("--dart-define=GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}"); fi
           flutter build linux --release "${DEFS[@]}"
           (cd build/linux/x64/release/bundle && tar -czf ../grocery-linux-x64.tar.gz . && cd .. && sha256sum grocery-linux-x64.tar.gz > SHA256SUMS.txt)
@@ -320,12 +318,11 @@ jobs:
       # Restore packages, run codegen, and compile Flutter Web release bundle
       - working-directory: apps/flutter_app
         run: |
-          if [ ! -d linux ]; then flutter create --platforms=linux .; fi
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
           DEFS=()
           if [ -n "${{ vars.ERAD_BASE_URL }}" ]; then DEFS+=("--dart-define=ERAD_BASE_URL=${{ vars.ERAD_BASE_URL }}"); fi
-          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
+          if [ -n "${{ vars.GROCERY_API_BASE_URL }}" ]; then DEFS+=("--dart-define=GROCERY_API_BASE_URL=${{ vars.GROCERY_API_BASE_URL }}"); fi
           if [ -n "${{ vars.GOOGLE_CLIENT_ID }}" ]; then DEFS+=("--dart-define=GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}"); fi
           flutter build web --release "${DEFS[@]}"
           (cd build/web && sha256sum index.html main.dart.js sqlite3.wasm drift_worker.js flutter_service_worker.js > SHA256SUMS.txt)

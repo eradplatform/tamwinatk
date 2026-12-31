@@ -157,64 +157,26 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 600;
           final content = _buildCreateAccountBody(
             context: context,
             auth: auth,
             strings: strings,
             locale: locale,
-            isWide: isWide,
           );
-
-          if (!isWide) {
-            return Scaffold(
-              resizeToAvoidBottomInset: true,
-              body: BlueGradientBackdrop(
-                child: SafeArea(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight -
-                            MediaQuery.paddingOf(context).vertical -
-                            40,
-                      ),
-                      child: content,
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }
 
           return Scaffold(
             resizeToAvoidBottomInset: true,
             body: BlueGradientBackdrop(
-              child: Center(
+              child: SafeArea(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 28),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(28),
-                        gradient: const LinearGradient(
-                          begin: Alignment.topRight,
-                          end: Alignment.bottomLeft,
-                          colors: [
-                            Color(0xFF00AEFF),
-                            Color(0xFF0D6EFD),
-                            Color(0xFF003B99),
-                          ],
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.28),
-                            blurRadius: 36,
-                            offset: const Offset(0, 18),
-                          ),
-                        ],
+                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: 460,
+                        minHeight: constraints.maxHeight -
+                            MediaQuery.paddingOf(context).vertical -
+                            40,
                       ),
                       child: content,
                     ),
@@ -233,7 +195,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     required AuthState auth,
     required ErpStrings strings,
     required Locale locale,
-    required bool isWide,
   }) {
     return Form(
       key: _formKey,

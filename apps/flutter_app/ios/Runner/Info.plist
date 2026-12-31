@@ -13,7 +13,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>grocery_erp</string>
+	<string>تمويناتك</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -45,5 +45,28 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>يحتاج تطبيق تمويناتك إلى الكاميرا لمسح الباركود والتقاط صور المعاملات والمنتجات.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>يحتاج تطبيق تمويناتك إلى الميكروفون للإدخال والبحث الصوتي.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>يحتاج تطبيق تمويناتك إلى التعرف على الكلام لتحويل الصوت إلى نص في الحقول.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>يحتاج تطبيق تمويناتك إلى مكتبة الصور لإرفاق صور المعاملات والمنتجات.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>يحتاج تطبيق تمويناتك إلى حفظ الفواتير وكشوف الحسابات على جهازك.</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>https</string>
+		<string>http</string>
+		<string>mailto</string>
+		<string>tel</string>
+	</array>
 </dict>
 </plist>

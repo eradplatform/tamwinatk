@@ -205,7 +205,6 @@ class ErpShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 1080;
-    final isTablet = width >= 640 && width < 1080;
     final isMobile = width < 640;
 
     final collapsed = ref.watch(sidebarCollapsedProvider);
@@ -236,7 +235,6 @@ class ErpShell extends ConsumerWidget {
     final topInset = MediaQuery.viewPaddingOf(context).top;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
 
-    final sidebarWidth = collapsed ? 68.0 : 244.0;
     final rt = ErpThemeRuntime.of(context);
     final sidebarDecoration = _resolveSidebarDecoration(context, rt);
     final isLightSidebar = rt.sidebarStyle == ErpSidebarStyle.lightClean &&
@@ -252,49 +250,48 @@ class ErpShell extends ConsumerWidget {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          drawer: !isDesktop
-              ? Drawer(
-                  width: 264,
-                  backgroundColor: isLightSidebar ? ErpColors.surfaceLight : ErpColors.sidebarBgTop,
-                  child: Container(
-                    decoration: sidebarDecoration,
-                    child: SafeArea(
-                      child: Column(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-                            child: TamwinatakBrandMark(
-                              size: 38,
-                              showWordmark: true,
-                              showTagline: true,
-                              onDarkBackground: !isLightSidebar,
-                            ),
-                          ),
-                          Divider(
-                            height: 1,
-                            color: isLightSidebar
-                                ? ErpColors.borderLight
-                                : Colors.white.withValues(alpha: 0.10),
-                          ),
-                          Expanded(
-                            child: _SidebarContent(
-                              sections: visibleSections,
-                              currentLocation: currentLocation,
-                              collapsed: false,
-                              strings: strings,
-                              isLightSidebar: isLightSidebar,
-                              onNavigate: (route) {
-                                Navigator.of(context).pop();
-                                context.go(route);
-                              },
-                            ),
-                          ),
-                        ],
+          // Unified phone-style slide-out drawer on all platforms (mobile, tablet, desktop, web).
+          drawer: Drawer(
+            width: 268,
+            backgroundColor: isLightSidebar ? ErpColors.surfaceLight : ErpColors.sidebarBgTop,
+            child: Container(
+              decoration: sidebarDecoration,
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                      child: TamwinatakBrandMark(
+                        size: 38,
+                        showWordmark: true,
+                        showTagline: true,
+                        onDarkBackground: !isLightSidebar,
                       ),
                     ),
-                  ),
-                )
-              : null,
+                    Divider(
+                      height: 1,
+                      color: isLightSidebar
+                          ? ErpColors.borderLight
+                          : Colors.white.withValues(alpha: 0.10),
+                    ),
+                    Expanded(
+                      child: _SidebarContent(
+                        sections: visibleSections,
+                        currentLocation: currentLocation,
+                        collapsed: false,
+                        strings: strings,
+                        isLightSidebar: isLightSidebar,
+                        onNavigate: (route) {
+                          Navigator.of(context).pop();
+                          context.go(route);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           body: Column(
             children: [
               _TopNavBar(
@@ -306,62 +303,43 @@ class ErpShell extends ConsumerWidget {
                 strings: strings,
               ),
               Expanded(
-                child: Row(
-                  children: [
-                    if (isDesktop || isTablet)
-                      AnimatedContainer(
-                        duration: rt.enableAnimations
-                            ? const Duration(milliseconds: 220)
-                            : Duration.zero,
-                        curve: Curves.easeOutCubic,
-                        width: isTablet ? 70.0 : sidebarWidth,
-                        decoration: sidebarDecoration,
-                        child: _SidebarContent(
-                          sections: visibleSections,
-                          currentLocation: currentLocation,
-                          collapsed: isTablet || collapsed,
-                          strings: strings,
-                          isLightSidebar: isLightSidebar,
-                          onNavigate: (route) => context.go(route),
-                        ),
-                      ),
-                    Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: ErpColors.canvas(context),
-                          gradient: rt.showAmbientGlow
-                              ? RadialGradient(
-                                  center: Alignment.topRight,
-                                  radius: 1.4,
-                                  colors: [
-                                    rt.primaryColor.withValues(
-                                      alpha: Theme.of(context).brightness == Brightness.dark
-                                          ? 0.08
-                                          : 0.05,
-                                    ),
-                                    ErpColors.canvas(context),
-                                  ],
-                                )
-                              : null,
-                        ),
-                        child: child,
-                      ),
-                    ),
-                  ],
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: ErpColors.canvas(context),
+                    gradient: rt.showAmbientGlow
+                        ? RadialGradient(
+                            center: Alignment.topRight,
+                            radius: 1.4,
+                            colors: [
+                              rt.primaryColor.withValues(
+                                alpha: Theme.of(context).brightness == Brightness.dark
+                                    ? 0.08
+                                    : 0.05,
+                              ),
+                              ErpColors.canvas(context),
+                            ],
+                          )
+                        : null,
+                  ),
+                  child: child,
                 ),
               ),
             ],
           ),
-          // Curved notched bottom bar with floating purple AI Assistant button
-          bottomNavigationBar: isMobile
-              ? _CurvedAiBottomBar(
-                  bottomInset: bottomInset,
-                  currentLocation: currentLocation,
-                  isPlatformAdmin: auth.isPlatformAdmin,
-                  strings: strings,
-                  onNavigate: (route) => context.go(route),
-                )
-              : null,
+          // Unified phone-style curved notched bottom bar with floating AI Assistant button across all platforms.
+          bottomNavigationBar: Center(
+            heightFactor: 1.0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 540),
+              child: _CurvedAiBottomBar(
+                bottomInset: bottomInset,
+                currentLocation: currentLocation,
+                isPlatformAdmin: auth.isPlatformAdmin,
+                strings: strings,
+                onNavigate: (route) => context.go(route),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -860,19 +838,13 @@ class _TopNavBar extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          if (isDesktop)
-            IconButton(
-              icon: Icon(collapsed ? Icons.menu_open : Icons.menu, size: 20),
-              tooltip: 'Toggle Sidebar',
-              onPressed: () => ref.read(sidebarCollapsedProvider.notifier).state = !collapsed,
-            )
-          else
-            Builder(
-              builder: (ctx) => IconButton(
-                icon: const Icon(Icons.menu, size: 20),
-                onPressed: () => Scaffold.of(ctx).openDrawer(),
-              ),
+          Builder(
+            builder: (ctx) => IconButton(
+              icon: const Icon(Icons.menu, size: 20),
+              tooltip: strings.t('Menu', 'القائمة'),
+              onPressed: () => Scaffold.of(ctx).openDrawer(),
             ),
+          ),
           const TamwinatakBrandMark.symbol(size: 34),
           const SizedBox(width: ErpSpacing.xs),
           if (!isMobile) ...[
@@ -999,40 +971,6 @@ class _TopNavBar extends ConsumerWidget {
           else
             const Spacer(),
           const SizedBox(width: ErpSpacing.xs),
-          if (!auth.isPlatformAdmin && !isMobile)
-            Tooltip(
-              message: strings.t('Local AI Assistant', 'الوكيل الذكي المحلي'),
-              child: InkWell(
-                onTap: () => context.go('/ai-agent'),
-                borderRadius: BorderRadius.circular(ErpRadius.controlOf(context)),
-                child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: ErpColors.surface(context),
-                    borderRadius: BorderRadius.circular(ErpRadius.controlOf(context)),
-                    border: Border.all(color: ErpColors.primaryOf(context).withValues(alpha: 0.45)),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.auto_awesome, size: 17, color: ErpColors.primaryOf(context)),
-                      if (!isMobile) ...[
-                        const SizedBox(width: 5),
-                        Text(
-                          strings.t('AI Agent', 'الوكيل الذكي'),
-                          style: TextStyle(
-                            color: ErpColors.primaryOf(context),
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          if (!auth.isPlatformAdmin && !isMobile) const SizedBox(width: ErpSpacing.xs),
           // Quick Actions Menu
           PopupMenuButton<String>(
             tooltip: strings.quickActions,

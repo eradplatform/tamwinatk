@@ -50,6 +50,7 @@ Future<void> _pumpAndPrecache(WidgetTester tester, Widget child, Size size,
   await tester.runAsync(() async {
     final ctx = tester.element(find.byType(child.runtimeType));
     await precacheImage(const AssetImage('assets/images/grocery_boy.png'), ctx);
+    await precacheImage(const AssetImage('assets/branding/app_icon_new.png'), ctx);
   });
   await tester.pumpAndSettle();
 }
