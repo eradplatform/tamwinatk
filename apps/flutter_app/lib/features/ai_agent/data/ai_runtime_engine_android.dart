@@ -9,11 +9,11 @@ class AndroidLlamaRuntimeEngine implements AiRuntimeEngine {
   LlamaController _ensureController() => _controller ??= LlamaController();
 
   @override
-  bool get isSupportedOnPlatform => Platform.isAndroid || Platform.isIOS;
+  bool get isSupportedOnPlatform => Platform.isAndroid;
 
   @override
   Future<bool> isModelLoaded() async {
-    if (!isSupportedOnPlatform || _controller == null) return false;
+    if (!Platform.isAndroid || _controller == null) return false;
     try {
       return await _controller!.isModelLoaded();
     } catch (_) {
@@ -28,8 +28,8 @@ class AndroidLlamaRuntimeEngine implements AiRuntimeEngine {
     int contextSize = 2048,
     int? gpuLayers,
   }) async {
-    if (!isSupportedOnPlatform) {
-      throw UnsupportedError('Local GGUF inference is only supported on Android and iOS');
+    if (!Platform.isAndroid) {
+      throw UnsupportedError('Local GGUF inference is only supported on Android');
     }
     final ctrl = _ensureController();
     final already = await ctrl.isModelLoaded();

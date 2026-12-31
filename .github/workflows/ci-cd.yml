@@ -250,9 +250,11 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.35.7'
-      # Restore packages, run codegen, build unsigned iOS release bundle, and package unsigned IPA
+      # Restore packages, exclude Android-only llama Metal pod on iOS runner, run codegen, and build unsigned IPA
       - working-directory: apps/flutter_app
         run: |
+          sed -i '' '/llama_flutter_android/d' pubspec.yaml
+          sed -i '' "s/'ai_runtime_engine_android.dart'/'ai_runtime_engine_stub.dart'/g" lib/features/ai_agent/data/ai_runtime_engine.dart
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
           DEFS=()
