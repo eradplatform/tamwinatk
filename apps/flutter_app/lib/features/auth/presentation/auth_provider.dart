@@ -21,6 +21,7 @@ class AuthState {
   final String? username;
   final String? fullName;
   final String? fullNameAr;
+  final String? phone;
   final String? role;
   final String? roleCode;
   final String? companyId;
@@ -47,6 +48,7 @@ class AuthState {
     this.username,
     this.fullName,
     this.fullNameAr,
+    this.phone,
     this.role,
     this.roleCode,
     this.companyId,
@@ -98,6 +100,7 @@ class AuthState {
     String? username,
     String? fullName,
     String? fullNameAr,
+    String? phone,
     String? role,
     String? roleCode,
     String? companyId,
@@ -124,6 +127,7 @@ class AuthState {
       username: username ?? this.username,
       fullName: fullName ?? this.fullName,
       fullNameAr: fullNameAr ?? this.fullNameAr,
+      phone: phone ?? this.phone,
       role: role ?? this.role,
       roleCode: roleCode ?? this.roleCode,
       companyId: companyId ?? this.companyId,
@@ -152,6 +156,7 @@ class AuthState {
         'username': username,
         'fullName': fullName,
         'fullNameAr': fullNameAr,
+        'phone': phone,
         'role': role,
         'roleCode': roleCode,
         'companyId': companyId,
@@ -179,6 +184,7 @@ class AuthState {
       username: json['username'] as String?,
       fullName: json['fullName'] as String?,
       fullNameAr: json['fullNameAr'] as String?,
+      phone: json['phone'] as String?,
       role: json['role'] as String?,
       roleCode: json['roleCode'] as String?,
       companyId: json['companyId'] as String?,
@@ -704,6 +710,7 @@ class AuthNotifier extends Notifier<AuthState> {
     String? refreshToken,
     Map<String, dynamic>? user,
     String? storeNameOnMissing,
+    String? phoneOnMissing,
   }) async {
     final fnDio = SupabaseClientConfig.createFunctionDio(accessToken: accessToken);
     final statusRes = await fnDio.get('/saas-register');
@@ -739,16 +746,31 @@ class AuthNotifier extends Notifier<AuthState> {
     }
 
     var reg = statusData['registration'] as Map<String, dynamic>?;
+    final cleanPhone = phoneOnMissing?.trim() ?? '';
     if (reg == null) {
       final createRes = await fnDio.post('/saas-register', data: {
         'fullName': fullName,
         if (storeNameOnMissing != null && storeNameOnMissing.trim().isNotEmpty)
           'storeName': storeNameOnMissing.trim(),
+        if (cleanPhone.isNotEmpty) 'phone': cleanPhone,
       });
       final createData = createRes.data as Map<String, dynamic>;
       reg = createData['registration'] as Map<String, dynamic>?;
+    } else if (cleanPhone.isNotEmpty &&
+        (reg['phone'] == null || reg['phone'].toString().trim().isEmpty)) {
+      try {
+        final updRes = await fnDio.post('/saas-register', data: {
+          'action': 'update_phone',
+          'phone': cleanPhone,
+        });
+        final updData = updRes.data as Map<String, dynamic>;
+        if (updData['registration'] is Map<String, dynamic>) {
+          reg = updData['registration'] as Map<String, dynamic>;
+        }
+      } catch (_) {}
     }
 
+    final regPhone = reg?['phone']?.toString().trim();
     final regStatus = (reg?['status'] ?? 'PENDING_APPROVAL').toString();
     if (regStatus == 'PENDING_APPROVAL') {
       state = AuthState(
@@ -756,6 +778,7 @@ class AuthNotifier extends Notifier<AuthState> {
         refreshToken: refreshToken,
         username: email,
         fullName: fullName,
+        phone: regPhone,
         role: 'PendingOwner',
         roleCode: 'PENDING_APPROVAL',
         pendingApprovalNotice: 'PENDING_APPROVAL',
@@ -853,6 +876,7 @@ class AuthNotifier extends Notifier<AuthState> {
       tenantId: resolvedTenantId,
       username: email,
       fullName: fullName,
+      phone: regPhone,
       role: 'Owner',
       roleCode: licCheck.valid ? 'SUPER_ADMIN' : 'NEEDS_ACTIVATION',
       needsOfflineSetup: needsSetup,
@@ -900,17 +924,46 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
+  /// Saves or updates the customer's phone number on a pending Supabase registration.
+  Future<bool> submitPendingRegistrationPhone(String phone) async {
+    final token = state.accessToken;
+    final cleanPhone = phone.trim();
+    if (token == null || token.isEmpty || cleanPhone.isEmpty) return false;
+    try {
+      final fnDio = SupabaseClientConfig.createFunctionDio(accessToken: token);
+      final res = await fnDio.post('/saas-register', data: {
+        'action': 'update_phone',
+        'phone': cleanPhone,
+      });
+      final data = res.data as Map<String, dynamic>? ?? const {};
+      final reg = data['registration'] as Map<String, dynamic>?;
+      final savedPhone = reg?['phone']?.toString().trim() ?? cleanPhone;
+      state = state.copyWith(phone: savedPhone, error: null);
+      _persistAuthSession();
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        error: _extractError(e, 'تعذر حفظ رقم الهاتف. يرجى المحاولة مرة أخرى.'),
+      );
+      return false;
+    }
+  }
+
   /// Signs in an existing store user or platform admin with a Google ID token via Supabase Auth.
-  Future<bool> loginWithGoogle(String idToken, {bool rememberMe = false}) async {
-    return _signInWithGoogleSupabase(idToken);
+  Future<bool> loginWithGoogle(String idToken, {bool rememberMe = false, String? phone}) async {
+    return _signInWithGoogleSupabase(idToken, phone: phone);
   }
 
   /// Registers or signs in a store owner with a Google ID token via Supabase Auth + `saas-register`.
-  Future<bool> registerWithGoogle(String idToken, {String? storeName}) async {
-    return _signInWithGoogleSupabase(idToken, storeName: storeName);
+  Future<bool> registerWithGoogle(String idToken, {String? storeName, String? phone}) async {
+    return _signInWithGoogleSupabase(idToken, storeName: storeName, phone: phone);
   }
 
-  Future<bool> _signInWithGoogleSupabase(String idToken, {String? storeName}) async {
+  Future<bool> _signInWithGoogleSupabase(
+    String idToken, {
+    String? storeName,
+    String? phone,
+  }) async {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final authDio = SupabaseClientConfig.createAuthDio();
@@ -944,6 +997,7 @@ class AuthNotifier extends Notifier<AuthState> {
         refreshToken: refresh,
         user: user,
         storeNameOnMissing: storeName,
+        phoneOnMissing: phone,
       );
     } catch (e) {
       state = state.copyWith(
@@ -1039,8 +1093,10 @@ class AuthNotifier extends Notifier<AuthState> {
     required String adminUsername,
     required String adminEmail,
     required String adminPassword,
+    String? phone,
   }) async {
     state = state.copyWith(isLoading: true, error: null);
+    final cleanPhone = phone?.trim();
     try {
       final dio = ref.read(dioProvider);
       if (dio.options.baseUrl.toLowerCase().contains('supabase.co')) {
@@ -1054,12 +1110,14 @@ class AuthNotifier extends Notifier<AuthState> {
             'fullName': adminFullName.trim(),
             'username': adminUsername.trim(),
             'storeName': companyName.trim(),
+            if (cleanPhone != null && cleanPhone.isNotEmpty) 'phone': cleanPhone,
           },
         );
         final regData = regRes.data as Map<String, dynamic>? ?? const {};
         if (regData['pendingApproval'] == true) {
           state = state.copyWith(
             isLoading: false,
+            phone: cleanPhone,
             pendingApprovalNotice:
                 'Your registration has been submitted and is pending platform administrator approval.',
           );
@@ -1078,6 +1136,7 @@ class AuthNotifier extends Notifier<AuthState> {
           'adminEmail': adminEmail,
           'adminFullName': adminFullName,
           'adminPassword': adminPassword,
+          if (cleanPhone != null && cleanPhone.isNotEmpty) 'phone': cleanPhone,
         },
       );
       final data = res.data as Map<String, dynamic>;

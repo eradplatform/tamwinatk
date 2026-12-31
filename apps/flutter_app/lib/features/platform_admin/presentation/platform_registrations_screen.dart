@@ -60,7 +60,7 @@ class _PlatformRegistrationsScreenState extends ConsumerState<PlatformRegistrati
     final ok = await showErpDialog<bool>(
       context: context,
       title: strings.t('Approve Registration & Issue Token', 'الموافقة وإصدار رمز التفعيل'),
-      subtitle: '${reg['store_name']} (${reg['email']})',
+      subtitle: '${reg['store_name']} (${reg['phone'] ?? reg['email']})',
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModal) => Column(
           mainAxisSize: MainAxisSize.min,
@@ -206,6 +206,7 @@ class _PlatformRegistrationsScreenState extends ConsumerState<PlatformRegistrati
       final q = _search.toLowerCase();
       return (r['store_name'] ?? '').toString().toLowerCase().contains(q) ||
           (r['email'] ?? '').toString().toLowerCase().contains(q) ||
+          (r['phone'] ?? '').toString().toLowerCase().contains(q) ||
           (r['full_name'] ?? '').toString().toLowerCase().contains(q);
     }).toList();
 
@@ -268,6 +269,7 @@ class _PlatformRegistrationsScreenState extends ConsumerState<PlatformRegistrati
                 columns: [
                   ErpColumn(label: strings.t('Store / Business', 'المتجر / النشاط'), cellBuilder: (r) => Text((r['store_name'] ?? '—').toString())),
                   ErpColumn(label: strings.t('Owner / Email', 'المالك / البريد'), cellBuilder: (r) => Text('${r['full_name'] ?? ''} • ${r['email'] ?? ''}')),
+                  ErpColumn(label: strings.t('Phone', 'رقم الهاتف'), cellBuilder: (r) => Text((r['phone'] ?? '—').toString())),
                   ErpColumn(label: strings.t('Plan', 'الباقة'), cellBuilder: (r) => Text((r['requested_plan_code'] ?? 'STARTER').toString())),
                   ErpColumn(
                     label: strings.t('Status', 'الحالة'),

@@ -67,6 +67,11 @@ export class RegisterTenantDto {
   @IsNotEmpty()
   adminFullName: string;
 
+  @ApiPropertyOptional({ example: '777000111' })
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
   @ApiProperty({ example: 'StrongPass@123' })
   @IsString()
   @MinLength(8)

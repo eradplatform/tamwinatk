@@ -27,6 +27,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _slugCtrl = TextEditingController();
   final _fullNameCtrl = TextEditingController();
   final _usernameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   bool _obscure = true;
@@ -49,9 +50,33 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _slugCtrl.dispose();
     _fullNameCtrl.dispose();
     _usernameCtrl.dispose();
+    _phoneCtrl.dispose();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     super.dispose();
+  }
+
+  String _normalizeDigits(String raw) {
+    const ar = '٠١٢٣٤٥٦٧٨٩';
+    var out = raw.trim();
+    for (var i = 0; i < ar.length; i++) {
+      out = out.replaceAll(ar[i], '$i');
+    }
+    return out;
+  }
+
+  String? _validatePhone(String? value, ErpStrings strings) {
+    final normalized = _normalizeDigits(value ?? '').replaceAll(RegExp(r'[\s\-()]'), '');
+    if (normalized.isEmpty) {
+      return strings.t('Phone number is required', 'رقم الهاتف مطلوب');
+    }
+    if (!RegExp(r'^\+?\d{7,15}$').hasMatch(normalized)) {
+      return strings.t(
+        'Enter a valid phone number (7-15 digits)',
+        'أدخل رقم هاتف صحيح (7 إلى 15 رقماً)',
+      );
+    }
+    return null;
   }
 
   void _syncSlug(String companyName) {
@@ -74,17 +99,107 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           adminUsername: _usernameCtrl.text.trim(),
           adminEmail: _emailCtrl.text.trim(),
           adminPassword: _passwordCtrl.text,
+          phone: _normalizeDigits(_phoneCtrl.text),
         );
     if (ok && mounted && ref.read(authProvider).pendingApprovalNotice != null) {
       await _showPendingApprovalDialog();
     }
   }
 
-  /// Creates a store account from the Google identity, using the typed store name.
+  Future<(String phone, String storeName)?> _promptPhoneBeforeGoogleSignup(
+    ErpStrings strings,
+  ) async {
+    final phoneCtrl = TextEditingController(text: _phoneCtrl.text.trim());
+    final storeCtrl = TextEditingController(text: _companyCtrl.text.trim());
+    final needsStore = _companyCtrl.text.trim().isEmpty;
+    String? err;
+
+    final result = await showDialog<(String, String)>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: Text(
+            strings.t('Complete Your Registration', 'إكمال بيانات التسجيل'),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                strings.t(
+                  'Please enter your phone number so the administrator can contact and activate your store.',
+                  'يرجى إدخال رقم هاتفك لكي يتمكن فريق الإدارة من التواصل معك وتفعيل حساب متجرك.',
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (needsStore) ...[
+                TextField(
+                  controller: storeCtrl,
+                  decoration: InputDecoration(
+                    labelText: strings.t('Store / Company Name', 'اسم المتجر / النشاط'),
+                    prefixIcon: const Icon(Icons.storefront_outlined),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+              TextField(
+                controller: phoneCtrl,
+                autofocus: true,
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(
+                  labelText: strings.t('Phone Number *', 'رقم الهاتف / الجوال *'),
+                  hintText: '777000000',
+                  prefixIcon: const Icon(Icons.phone_outlined),
+                  errorText: err,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () {
+                final vErr = _validatePhone(phoneCtrl.text, strings);
+                if (vErr != null) {
+                  setModalState(() => err = vErr);
+                  return;
+                }
+                final normalized = _normalizeDigits(phoneCtrl.text);
+                _phoneCtrl.text = normalized;
+                if (storeCtrl.text.trim().isNotEmpty &&
+                    _companyCtrl.text.trim().isEmpty) {
+                  _companyCtrl.text = storeCtrl.text.trim();
+                }
+                Navigator.of(ctx).pop((normalized, storeCtrl.text.trim()));
+              },
+              child: Text(strings.t('Continue', 'متابعة')),
+            ),
+          ],
+        ),
+      ),
+    );
+    phoneCtrl.dispose();
+    storeCtrl.dispose();
+    return result;
+  }
+
+  /// Creates a store account from the Google identity, ensuring phone number & store name are captured.
   Future<void> _registerWithGoogleIdToken(String idToken) async {
+    final strings = ErpStrings.of(context);
+    String phone = _normalizeDigits(_phoneCtrl.text);
+    String storeName = _companyCtrl.text.trim();
+
+    if (_validatePhone(phone, strings) != null) {
+      final prompted = await _promptPhoneBeforeGoogleSignup(strings);
+      if (!mounted || prompted == null) return;
+      phone = prompted.$1;
+      if (prompted.$2.isNotEmpty) storeName = prompted.$2;
+    }
+
     final ok = await ref.read(authProvider.notifier).registerWithGoogle(
           idToken,
-          storeName: _companyCtrl.text.trim(),
+          storeName: storeName,
+          phone: phone,
         );
     if (ok && mounted && ref.read(authProvider).pendingApprovalNotice != null) {
       await _showPendingApprovalDialog();
@@ -306,8 +421,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ),
           const SizedBox(height: 10),
           BlueUnderlineField(
+            controller: _phoneCtrl,
+            label: strings.t('Phone Number', 'رقم الهاتف / الجوال'),
+            prefixIcon: Icons.phone_outlined,
+            keyboardType: TextInputType.phone,
+            darkSurface: true,
+            enabled: !auth.isLoading,
+            validator: (v) => _validatePhone(v, strings),
+          ),
+          const SizedBox(height: 10),
+          BlueUnderlineField(
             controller: _emailCtrl,
-            label: strings.t('Phone or Email', 'البريد الإلكتروني'),
+            label: strings.t('Email Address', 'البريد الإلكتروني'),
             prefixIcon: Icons.email_outlined,
             keyboardType: TextInputType.emailAddress,
             darkSurface: true,

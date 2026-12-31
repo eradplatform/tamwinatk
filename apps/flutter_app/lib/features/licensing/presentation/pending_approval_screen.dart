@@ -14,7 +14,50 @@ class PendingApprovalScreen extends ConsumerStatefulWidget {
 }
 
 class _PendingApprovalScreenState extends ConsumerState<PendingApprovalScreen> {
+  final _phoneCtrl = TextEditingController();
   bool _checking = false;
+  bool _savingPhone = false;
+
+  @override
+  void dispose() {
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _savePhone(ErpStrings strings) async {
+    final cleaned = _phoneCtrl.text.trim().replaceAll(RegExp(r'[\s\-()]'), '');
+    if (!RegExp(r'^\+?\d{7,15}$').hasMatch(cleaned)) {
+      ErpToast.show(
+        context,
+        strings.t(
+          'Enter a valid phone number (7-15 digits)',
+          'أدخل رقم هاتف صحيح (7 إلى 15 رقماً)',
+        ),
+        tone: ErpBadgeTone.warning,
+      );
+      return;
+    }
+    setState(() => _savingPhone = true);
+    final ok = await ref
+        .read(authProvider.notifier)
+        .submitPendingRegistrationPhone(_phoneCtrl.text.trim());
+    if (!mounted) return;
+    setState(() => _savingPhone = false);
+    if (ok) {
+      ErpToast.show(
+        context,
+        strings.t('Phone number saved', 'تم حفظ رقم الهاتف بنجاح'),
+        tone: ErpBadgeTone.success,
+      );
+    } else {
+      ErpToast.show(
+        context,
+        ref.read(authProvider).error ??
+            strings.t('Failed to save phone', 'تعذر حفظ رقم الهاتف'),
+        tone: ErpBadgeTone.danger,
+      );
+    }
+  }
 
   Future<void> _refresh() async {
     setState(() => _checking = true);
@@ -34,6 +77,8 @@ class _PendingApprovalScreenState extends ConsumerState<PendingApprovalScreen> {
   Widget build(BuildContext context) {
     final strings = ErpStrings.of(context);
     final auth = ref.watch(authProvider);
+    final savedPhone = (auth.phone ?? '').trim();
+    final missingPhone = savedPhone.isEmpty;
 
     return Scaffold(
       body: Center(
@@ -58,12 +103,61 @@ class _PendingApprovalScreenState extends ConsumerState<PendingApprovalScreen> {
                   const SizedBox(height: 8),
                   Text(
                     strings.t(
-                      'Your Google registration (${auth.username ?? ''}) has been submitted. Please wait for the platform administrator to approve your store and issue an activation code.',
+                      'Your registration (${auth.username ?? ''}) has been submitted. Please wait for the platform administrator to approve your store and issue an activation code.',
                       'تم إرسال طلب التسجيل (${auth.username ?? ''}) بنجاح. يرجى انتظار موافقة مسؤول المنصة وإصدار رمز التفعيل لمتجرك.',
                     ),
                     style: ErpTypography.caption(context),
                     textAlign: TextAlign.center,
                   ),
+                  if (missingPhone) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: ErpColors.primaryOf(context).withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(ErpRadius.md),
+                        border: Border.all(
+                          color: ErpColors.primaryOf(context).withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            strings.t(
+                              'Add Your Phone Number for Activation Contact',
+                              'أدخل رقم هاتفك للتواصل وتفعيل الحساب',
+                            ),
+                            style: ErpTypography.h3(context),
+                          ),
+                          const SizedBox(height: 8),
+                          ErpTextField(
+                            controller: _phoneCtrl,
+                            label: strings.t('Phone Number *', 'رقم الهاتف / الجوال *'),
+                            hintText: '777000000',
+                            prefixIcon: Icons.phone_outlined,
+                            keyboardType: TextInputType.phone,
+                          ),
+                          const SizedBox(height: 10),
+                          ErpButton(
+                            label: strings.t('Save Phone Number', 'حفظ رقم الهاتف'),
+                            icon: Icons.save_outlined,
+                            isLoading: _savingPhone,
+                            onPressed: _savingPhone ? null : () => _savePhone(strings),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 10),
+                    Center(
+                      child: ErpBadge(
+                        icon: Icons.phone_outlined,
+                        label: savedPhone,
+                        tone: ErpBadgeTone.info,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 18),
                   ErpButton(
                     label: strings.t('Check Approval Status', 'التحقق من حالة الموافقة'),

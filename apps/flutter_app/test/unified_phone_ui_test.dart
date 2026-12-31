@@ -6,6 +6,7 @@ import 'package:grocery_erp/core/widgets/erp_shell.dart';
 import 'package:grocery_erp/features/auth/presentation/auth_provider.dart';
 import 'package:grocery_erp/features/auth/presentation/login_screen.dart';
 import 'package:grocery_erp/features/auth/presentation/register_screen.dart';
+import 'package:grocery_erp/features/licensing/presentation/pending_approval_screen.dart';
 
 class _TestAuthNotifier extends AuthNotifier {
   @override
@@ -16,6 +17,17 @@ class _TestAuthNotifier extends AuthNotifier {
         roleCode: 'OWNER',
         role: 'Owner',
         permissions: ['pos.checkout', 'products.read', 'inventory.read'],
+      );
+}
+
+class _PendingPhoneTestAuth extends AuthNotifier {
+  @override
+  AuthState build() => const AuthState(
+        accessToken: 'pending-tok',
+        username: 'newowner@example.com',
+        fullName: 'New Owner',
+        roleCode: 'PENDING_APPROVAL',
+        role: 'PendingOwner',
       );
 }
 
@@ -52,6 +64,26 @@ void main() {
     await tester.pump();
 
     expect(find.byType(RegisterScreen), findsOneWidget);
+    expect(find.text('Phone Number'), findsOneWidget);
+    await tester.tap(find.text('Sign up'));
+    await tester.pumpAndSettle();
+    expect(find.text('Phone number is required'), findsOneWidget);
+  });
+
+  testWidgets('PendingApprovalScreen prompts for phone when missing after Google login',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authProvider.overrideWith(_PendingPhoneTestAuth.new),
+        ],
+        child: const MaterialApp(home: PendingApprovalScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Save Phone Number'), findsOneWidget);
+    expect(find.text('Phone Number *'), findsOneWidget);
   });
 
   testWidgets('ErpShell shows phone drawer and curved AI bottom bar on wide screens',
