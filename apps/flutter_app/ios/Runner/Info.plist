@@ -55,6 +55,8 @@
 	<string>يحتاج تطبيق تمويناتك إلى مكتبة الصور لإرفاق صور المعاملات والمنتجات.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>يحتاج تطبيق تمويناتك إلى حفظ الفواتير وكشوف الحسابات على جهازك.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>يحتاج تطبيق تمويناتك إلى Face ID أو Touch ID لفتح النظام بالبصمة بسرعة وأمان.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

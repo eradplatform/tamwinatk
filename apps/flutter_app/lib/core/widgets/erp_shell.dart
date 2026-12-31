@@ -7,6 +7,7 @@ import '../design_system/design_system.dart';
 import '../l10n/erp_strings.dart';
 import '../network/dio_client.dart';
 import '../providers/workspace_provider.dart';
+import '../services/in_app_updater_service.dart';
 import '../sync/sync_engine.dart';
 import '../theme/theme_provider.dart';
 import 'customize_panel.dart';
@@ -301,6 +302,49 @@ class ErpShell extends ConsumerWidget {
                 topInset: topInset,
                 sections: visibleSections,
                 strings: strings,
+              ),
+              Consumer(
+                builder: (ctx, innerRef, _) {
+                  final upd = innerRef.watch(inAppUpdaterProvider);
+                  if (upd.phase != InAppUpdatePhase.readyToInstall ||
+                      upd.release == null) {
+                    return const SizedBox.shrink();
+                  }
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    color: ErpColors.primaryOf(context).withValues(alpha: 0.14),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.system_update_rounded,
+                          size: 18,
+                          color: ErpColors.primaryOf(context),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            strings.t(
+                              'Update v${upd.release!.version} downloaded in background and ready to install.',
+                              'تم تنزيل التحديث v${upd.release!.version} في الخلفية وهو جاهز للتثبيت الآن.',
+                            ),
+                            style: ErpTypography.caption(context).copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ErpButton(
+                          label: strings.t('Install Now', 'تثبيت الآن'),
+                          icon: Icons.install_mobile_rounded,
+                          onPressed: () => innerRef
+                              .read(inAppUpdaterProvider.notifier)
+                              .retryInstallDownloaded(),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
               Expanded(
                 child: Container(

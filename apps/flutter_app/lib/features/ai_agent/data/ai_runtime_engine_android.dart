@@ -41,7 +41,7 @@ class AndroidLlamaRuntimeEngine implements AiRuntimeEngine {
       modelPath: modelPath,
       threads: threads,
       contextSize: contextSize,
-      gpuLayers: gpuLayers,
+      gpuLayers: gpuLayers ?? 0,
     );
   }
 

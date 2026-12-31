@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../storage/local_kv_storage.dart';
 import 'in_app_updater_platform.dart';
 
 const String kEradDownloadsPageUrl = 'https://erad.dpdns.org/systems/grocery';
@@ -8,14 +9,16 @@ const String kEradDownloadsSectionUrl =
     'https://erad.dpdns.org/systems/grocery#downloads';
 const String kGithubLatestReleaseApiUrl =
     'https://api.github.com/repos/eradplatform/tamwinatk/releases/latest';
+const String _kAutoUpdateEnabledKey = 'tamwinatak_auto_update_enabled';
 
-/// Lifecycle states for the in-app ERAD release updater.
+/// Lifecycle states for the in-app ERAD / GitHub release updater.
 enum InAppUpdatePhase {
   idle,
   checking,
   upToDate,
   updateAvailable,
   downloading,
+  readyToInstall,
   permissionRequired,
   installing,
   installerLaunched,
@@ -68,13 +71,15 @@ class InAppUpdateState {
   const InAppUpdateState({
     this.phase = InAppUpdatePhase.idle,
     this.platformKind = InAppPlatformKind.other,
-    this.currentVersion = '1.0.0',
+    this.currentVersion = '1.0.1',
     this.release,
     this.downloadedBytes = 0,
     this.totalBytes = 0,
     this.downloadedFilePath,
     this.errorMessage,
     this.checkedAt,
+    this.autoUpdateEnabled = true,
+    this.isBackgroundTask = false,
   });
 
   final InAppUpdatePhase phase;
@@ -86,6 +91,8 @@ class InAppUpdateState {
   final String? downloadedFilePath;
   final String? errorMessage;
   final DateTime? checkedAt;
+  final bool autoUpdateEnabled;
+  final bool isBackgroundTask;
 
   bool get isBusy =>
       phase == InAppUpdatePhase.checking ||
@@ -110,6 +117,8 @@ class InAppUpdateState {
     String? errorMessage,
     bool clearError = false,
     DateTime? checkedAt,
+    bool? autoUpdateEnabled,
+    bool? isBackgroundTask,
   }) {
     return InAppUpdateState(
       phase: phase ?? this.phase,
@@ -123,6 +132,8 @@ class InAppUpdateState {
           : (downloadedFilePath ?? this.downloadedFilePath),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       checkedAt: checkedAt ?? this.checkedAt,
+      autoUpdateEnabled: autoUpdateEnabled ?? this.autoUpdateEnabled,
+      isBackgroundTask: isBackgroundTask ?? this.isBackgroundTask,
     );
   }
 }
@@ -334,25 +345,39 @@ class InAppUpdaterNotifier extends Notifier<InAppUpdateState> {
     );
   }
 
+  bool _silentCheckStarted = false;
+
   @override
   InAppUpdateState build() {
     ref.onDispose(() {
       _downloadCancelToken?.cancel('disposed');
     });
-    return InAppUpdateState(platformKind: _platform.platformKind);
+    final storedAuto = readLocalKv(_kAutoUpdateEnabledKey);
+    return InAppUpdateState(
+      platformKind: _platform.platformKind,
+      autoUpdateEnabled: storedAuto == null ? true : storedAuto == 'true',
+    );
   }
 
-  /// Checks `https://erad.dpdns.org/systems/grocery#downloads` (primary) and
-  /// GitHub Releases metadata (enrichment/fallback) for the latest package.
-  Future<InAppReleaseInfo?> checkForUpdates() async {
+  void setAutoUpdateEnabled(bool enabled) {
+    writeLocalKv(_kAutoUpdateEnabledKey, enabled ? 'true' : 'false');
+    state = state.copyWith(autoUpdateEnabled: enabled);
+  }
+
+  /// Checks `https://erad.dpdns.org/systems/grocery#downloads` and GitHub Releases,
+  /// selecting whichever source holds the highest semantic version.
+  Future<InAppReleaseInfo?> checkForUpdates({bool silent = false}) async {
     final currentVersion =
         normalizeSemanticVersion(await _platform.getInstalledVersion());
-    state = state.copyWith(
-      phase: InAppUpdatePhase.checking,
-      platformKind: _platform.platformKind,
-      currentVersion: currentVersion,
-      clearError: true,
-    );
+    if (!silent) {
+      state = state.copyWith(
+        phase: InAppUpdatePhase.checking,
+        platformKind: _platform.platformKind,
+        currentVersion: currentVersion,
+        isBackgroundTask: false,
+        clearError: true,
+      );
+    }
 
     try {
       InAppReleaseInfo? eradRelease;
@@ -383,32 +408,39 @@ class InAppUpdaterNotifier extends Notifier<InAppUpdateState> {
               parseGithubLatestRelease(ghRes.data!, _platform.platformKind);
         }
       } catch (_) {
-        // Optional metadata enrichment; ERAD page remains authoritative.
+        // Optional metadata enrichment / newer GitHub release lookup.
       }
 
       InAppReleaseInfo? resolved = eradRelease;
       if (resolved == null) {
         resolved = githubRelease;
       } else if (githubRelease != null) {
-        final sameVersion =
-            compareSemanticVersions(resolved.version, githubRelease.version) ==
-                0;
-        resolved = resolved.copyWith(
-          totalBytes:
-              sameVersion ? (githubRelease.totalBytes ?? resolved.totalBytes) : resolved.totalBytes,
-          releaseNotes: sameVersion && githubRelease.releaseNotes.isNotEmpty
-              ? githubRelease.releaseNotes
-              : resolved.releaseNotes,
+        final cmp = compareSemanticVersions(
+          githubRelease.version,
+          resolved.version,
         );
+        if (cmp > 0) {
+          // GitHub Releases has a newer patch/version than ERAD's cached page.
+          resolved = githubRelease;
+        } else if (cmp == 0) {
+          resolved = resolved.copyWith(
+            totalBytes: githubRelease.totalBytes ?? resolved.totalBytes,
+            releaseNotes: githubRelease.releaseNotes.isNotEmpty
+                ? githubRelease.releaseNotes
+                : resolved.releaseNotes,
+          );
+        }
       }
 
       if (resolved == null) {
-        state = state.copyWith(
-          phase: InAppUpdatePhase.failed,
-          errorMessage: eradError ??
-              'Could not find a release package on ERAD downloads page.',
-          checkedAt: DateTime.now(),
-        );
+        if (!silent) {
+          state = state.copyWith(
+            phase: InAppUpdatePhase.failed,
+            errorMessage: eradError ??
+                'Could not find a release package on ERAD or GitHub.',
+            checkedAt: DateTime.now(),
+          );
+        }
         return null;
       }
 
@@ -423,29 +455,60 @@ class InAppUpdaterNotifier extends Notifier<InAppUpdateState> {
         totalBytes: resolved.totalBytes ?? 0,
         downloadedBytes: 0,
         checkedAt: DateTime.now(),
+        isBackgroundTask: silent,
         clearError: true,
       );
       return resolved;
     } catch (e) {
-      state = state.copyWith(
-        phase: InAppUpdatePhase.failed,
-        errorMessage: _friendlyError(e),
-        checkedAt: DateTime.now(),
-      );
+      if (!silent) {
+        state = state.copyWith(
+          phase: InAppUpdatePhase.failed,
+          errorMessage: _friendlyError(e),
+          checkedAt: DateTime.now(),
+        );
+      }
       return null;
     }
   }
 
+  /// Quietly checks for a new version on startup and downloads it in the background
+  /// when [state.autoUpdateEnabled] is true.
+  Future<void> silentAutoCheckAndDownload() async {
+    if (_silentCheckStarted || !state.autoUpdateEnabled || state.isBusy) return;
+    _silentCheckStarted = true;
+    final release = await checkForUpdates(silent: true);
+    if (release == null) return;
+    final hasNewer =
+        compareSemanticVersions(release.version, state.currentVersion) > 0;
+    if (!hasNewer) return;
+    if (!_platform.supportsDirectDownloadInstall ||
+        _platform.platformKind == InAppPlatformKind.web) {
+      return;
+    }
+    await downloadAndInstall(
+      releaseOverride: release,
+      backgroundOnly: true,
+    );
+  }
+
   /// Checks for updates (if not already fetched) and immediately downloads & installs inside the app.
   Future<void> checkAndDownloadInstall() async {
-    final release = state.release ?? await checkForUpdates();
+    if (state.phase == InAppUpdatePhase.readyToInstall) {
+      await retryInstallDownloaded();
+      return;
+    }
+    final release = await checkForUpdates() ?? state.release;
     if (release == null) return;
     await downloadAndInstall(releaseOverride: release);
   }
 
-  /// Downloads [releaseOverride] or `state.release` and launches the native in-app installer.
-  Future<void> downloadAndInstall({InAppReleaseInfo? releaseOverride}) async {
+  /// Downloads [releaseOverride] or `state.release` and launches (or stages) installation.
+  Future<void> downloadAndInstall({
+    InAppReleaseInfo? releaseOverride,
+    bool backgroundOnly = false,
+  }) async {
     if (_platform.platformKind == InAppPlatformKind.web) {
+      if (backgroundOnly) return;
       state = state.copyWith(phase: InAppUpdatePhase.installing, clearError: true);
       _platform.reloadWebApp();
       state = state.copyWith(phase: InAppUpdatePhase.installerLaunched);
@@ -456,11 +519,33 @@ class InAppUpdaterNotifier extends Notifier<InAppUpdateState> {
     if (release == null) return;
 
     if (!_platform.supportsDirectDownloadInstall) {
+      if (!backgroundOnly) {
+        state = state.copyWith(
+          phase: InAppUpdatePhase.failed,
+          errorMessage:
+              'Direct in-app installation is supported on Android and Windows.',
+        );
+      }
+      return;
+    }
+
+    final savePath = await _platform.resolveDownloadPath(release.fileName);
+    final existingSize = await _platform.fileSize(savePath);
+    if (existingSize > 0 &&
+        release.totalBytes != null &&
+        existingSize == release.totalBytes) {
       state = state.copyWith(
-        phase: InAppUpdatePhase.failed,
-        errorMessage:
-            'Direct in-app installation is supported on Android and Windows.',
+        phase: InAppUpdatePhase.readyToInstall,
+        release: release,
+        downloadedBytes: existingSize,
+        totalBytes: existingSize,
+        downloadedFilePath: savePath,
+        isBackgroundTask: backgroundOnly,
+        clearError: true,
       );
+      if (!backgroundOnly) {
+        await _launchInstallerForFile(savePath);
+      }
       return;
     }
 
@@ -468,7 +553,6 @@ class InAppUpdaterNotifier extends Notifier<InAppUpdateState> {
     final cancelToken = CancelToken();
     _downloadCancelToken = cancelToken;
 
-    final savePath = await _platform.resolveDownloadPath(release.fileName);
     await _platform.deleteFileIfExists(savePath);
 
     state = state.copyWith(
@@ -477,10 +561,12 @@ class InAppUpdaterNotifier extends Notifier<InAppUpdateState> {
       downloadedBytes: 0,
       totalBytes: release.totalBytes ?? 0,
       downloadedFilePath: savePath,
+      isBackgroundTask: backgroundOnly,
       clearError: true,
     );
 
     try {
+      var lastProgressAt = DateTime.fromMillisecondsSinceEpoch(0);
       await _httpClient.download(
         release.downloadUrl,
         savePath,
@@ -490,11 +576,16 @@ class InAppUpdaterNotifier extends Notifier<InAppUpdateState> {
           if (cancelToken.isCancelled) return;
           final effectiveTotal =
               total > 0 ? total : (release.totalBytes ?? 0);
-          state = state.copyWith(
-            phase: InAppUpdatePhase.downloading,
-            downloadedBytes: received,
-            totalBytes: effectiveTotal,
-          );
+          final now = DateTime.now();
+          if (now.difference(lastProgressAt).inMilliseconds >= 180 ||
+              (effectiveTotal > 0 && received >= effectiveTotal)) {
+            lastProgressAt = now;
+            state = state.copyWith(
+              phase: InAppUpdatePhase.downloading,
+              downloadedBytes: received,
+              totalBytes: effectiveTotal,
+            );
+          }
         },
       );
 
@@ -504,12 +595,17 @@ class InAppUpdaterNotifier extends Notifier<InAppUpdateState> {
       }
 
       state = state.copyWith(
+        phase: InAppUpdatePhase.readyToInstall,
         downloadedBytes: actualSize,
         totalBytes: state.totalBytes > 0 ? state.totalBytes : actualSize,
         downloadedFilePath: savePath,
+        isBackgroundTask: backgroundOnly,
+        clearError: true,
       );
 
-      await _launchInstallerForFile(savePath);
+      if (!backgroundOnly) {
+        await _launchInstallerForFile(savePath);
+      }
     } on DioException catch (e) {
       if (CancelToken.isCancel(e)) {
         await _platform.deleteFileIfExists(savePath);

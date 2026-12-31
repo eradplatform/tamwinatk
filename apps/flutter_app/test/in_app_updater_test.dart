@@ -318,5 +318,80 @@ void main() {
         InAppUpdatePhase.installerLaunched,
       );
     });
+
+    test('prefers newer GitHub Release version when ERAD page serves an older cached tag',
+        () async {
+      final platform = _FakeUpdaterPlatform(
+        tempDir: tempDir,
+        installedVersion: '1.0.0',
+      );
+      final dio = Dio();
+      dio.httpClientAdapter = _StubAdapter((options) async {
+        final uri = options.uri.toString();
+        if (uri == kEradDownloadsPageUrl) {
+          return ResponseBody.fromString(
+            '<a href="https://github.com/eradplatform/tamwinatk/releases/download/v1.0.0/grocery-v1.0.0.apk">APK</a>',
+            200,
+            headers: {
+              Headers.contentTypeHeader: ['text/html'],
+            },
+          );
+        }
+        if (uri == kGithubLatestReleaseApiUrl) {
+          return ResponseBody.fromString(
+            jsonEncode({
+              'tag_name': 'v1.0.1',
+              'body': 'Patch 1.0.1 with biometric unlock',
+              'assets': [
+                {
+                  'name': 'grocery-v1.0.1.apk',
+                  'size': 8,
+                  'browser_download_url':
+                      'https://github.com/eradplatform/tamwinatk/releases/download/v1.0.1/grocery-v1.0.1.apk',
+                }
+              ],
+            }),
+            200,
+            headers: {
+              Headers.contentTypeHeader: ['application/json'],
+            },
+          );
+        }
+        if (uri.endsWith('grocery-v1.0.1.apk')) {
+          return ResponseBody.fromBytes(
+            const <int>[1, 2, 3, 4, 5, 6, 7, 8],
+            200,
+            headers: {
+              Headers.contentLengthHeader: ['8'],
+            },
+          );
+        }
+        return ResponseBody.fromString('not found', 404);
+      });
+
+      final container = ProviderContainer(
+        overrides: [
+          inAppUpdaterProvider.overrideWith(
+            () => InAppUpdaterNotifier(platform: platform, httpClient: dio),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(inAppUpdaterProvider.notifier)
+          .silentAutoCheckAndDownload();
+
+      final st = container.read(inAppUpdaterProvider);
+      expect(st.release?.version, '1.0.1');
+      expect(st.phase, InAppUpdatePhase.readyToInstall);
+      expect(platform.installedPaths, isEmpty);
+
+      await container
+          .read(inAppUpdaterProvider.notifier)
+          .retryInstallDownloaded();
+      expect(platform.installedPaths.length, 1);
+      expect(platform.installedPaths.first, endsWith('grocery-v1.0.1.apk'));
+    });
   });
 }

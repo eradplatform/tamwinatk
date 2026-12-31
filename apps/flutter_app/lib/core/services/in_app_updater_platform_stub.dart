@@ -9,7 +9,7 @@ class StubInAppUpdaterPlatform implements InAppUpdaterPlatform {
   bool get supportsDirectDownloadInstall => false;
 
   @override
-  Future<String> getInstalledVersion() async => '1.0.0';
+  Future<String> getInstalledVersion() async => '1.0.1';
 
   @override
   Future<String> resolveDownloadPath(String fileName) async => fileName;

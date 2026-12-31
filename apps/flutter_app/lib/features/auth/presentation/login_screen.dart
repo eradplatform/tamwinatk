@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/l10n/erp_strings.dart';
+import '../../../core/services/biometric_auth_service.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/widgets/tamwinatak_brand_mark.dart';
 import 'auth_provider.dart';
@@ -506,6 +507,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         label: strings.t(
                           'Continue with Google',
                           'المتابعة باستخدام Google',
+                        ),
+                      ),
+                    ],
+                    if (BiometricAuthService.instance.hasEnrolledBiometricSession()) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: auth.isLoading
+                            ? null
+                            : () => ref.read(authProvider.notifier).loginWithBiometric(),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: BlueAuthPalette.blueDeep,
+                          side: const BorderSide(
+                            color: BlueAuthPalette.blueMid,
+                            width: 1.2,
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: const Icon(Icons.fingerprint_rounded, size: 22),
+                        label: Text(
+                          strings.t(
+                            'Unlock with Fingerprint',
+                            'الدخول بالبصمة',
+                          ),
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],

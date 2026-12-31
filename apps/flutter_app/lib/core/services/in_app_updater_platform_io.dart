@@ -36,7 +36,7 @@ class IoInAppUpdaterPlatform implements InAppUpdaterPlatform {
         // Fallback below when invoked outside Android Activity (e.g., widget tests).
       }
     }
-    return '1.0.0';
+    return '1.0.1';
   }
 
   @override
@@ -106,9 +106,14 @@ class IoInAppUpdaterPlatform implements InAppUpdaterPlatform {
       return started ?? false;
     }
     if (Platform.isWindows) {
+      // Run Inno Setup silently in background and automatically relaunch updated app.
       await Process.start(
         filePath,
-        const <String>[],
+        const <String>[
+          '/SILENT',
+          '/CLOSEAPPLICATIONS',
+          '/RESTARTAPPLICATIONS',
+        ],
         mode: ProcessStartMode.detached,
       );
       return true;

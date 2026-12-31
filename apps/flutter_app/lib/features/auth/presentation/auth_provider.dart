@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/licensing/offline_auth_service.dart';
 import '../../../core/licensing/signed_license_service.dart';
 import '../../../core/network/dio_client.dart';
+import '../../../core/services/biometric_auth_service.dart';
 import '../../../core/supabase/supabase_client_config.dart';
 import '../../../core/sync/supabase_sync_service.dart';
 import '../data/auth_session_storage.dart';
@@ -278,6 +279,83 @@ class AuthNotifier extends Notifier<AuthState> {
     return fallback;
   }
 
+  void _persistAuthSession() {
+    final encoded = jsonEncode(state.toJson());
+    saveStoredAuthJson(encoded);
+    ref.read(biometricLockProvider.notifier).markUnlockedAfterSignIn(encoded);
+  }
+
+  /// Restores the enrolled session after OS fingerprint / Face ID verification
+  /// while still enforcing non-expired store licenses.
+  Future<bool> loginWithBiometric() async {
+    state = state.copyWith(isLoading: true, error: null);
+    final raw = BiometricAuthService.instance.readEnrolledSessionJson();
+    if (raw == null || raw.isEmpty) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'لم يتم تفعيل الدخول بالبصمة على هذا الجهاز بعد. سجل الدخول بكلمة المرور ثم فعّل البصمة من الإعدادات.',
+      );
+      return false;
+    }
+
+    AuthState? restored;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        restored = AuthState.fromJson(decoded);
+      }
+    } catch (_) {}
+
+    if (restored == null ||
+        restored.accessToken == null ||
+        restored.accessToken!.isEmpty) {
+      BiometricAuthService.instance.clearEnrolledSession();
+      state = state.copyWith(
+        isLoading: false,
+        error: 'انتهت جلسة البصمة المحفوظة. يرجى تسجيل الدخول بكلمة المرور.',
+      );
+      return false;
+    }
+
+    final requiresLicense = !restored.isPlatformAdmin &&
+        !restored.accessToken!.startsWith('demo-') &&
+        restored.roleCode != 'PENDING_APPROVAL' &&
+        restored.roleCode != 'NEEDS_ACTIVATION';
+    if (requiresLicense) {
+      final licCheck = await SignedLicenseService.instance.verifyLocalLicense();
+      if (!licCheck.valid) {
+        if (licCheck.expired ||
+            licCheck.reason == 'LICENSE_EXPIRED' ||
+            licCheck.reason == 'INVALID_LICENSE_SIGNATURE' ||
+            licCheck.reason == 'DEVICE_MISMATCH') {
+          SignedLicenseService.instance.clearLicense();
+        }
+        BiometricAuthService.instance.clearEnrolledSession();
+        clearStoredAuthJson();
+        state = const AuthState(
+          isLoading: false,
+          error: 'انتهت صلاحية الاشتراك / التوكن. يرجى الاشتراك وتفعيل الجهاز مرة أخرى.',
+        );
+        return false;
+      }
+    }
+
+    final ok = await BiometricAuthService.instance.authenticate(
+      localizedReason: 'ضع بصمتك أو تحقق من الهوية للدخول إلى تمويناتك',
+    );
+    if (!ok) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'تعذر التحقق من البصمة.',
+      );
+      return false;
+    }
+
+    state = restored.copyWith(isLoading: false, error: null);
+    _persistAuthSession();
+    return true;
+  }
+
   /// Authenticates with email/username and password across Supabase Auth + Offline License DB.
   Future<bool> login(String username, String password, {bool rememberMe = false}) async {
     state = state.copyWith(isLoading: true, error: null);
@@ -308,7 +386,7 @@ class AuthNotifier extends Notifier<AuthState> {
         },
         isLoading: false,
       );
-      saveStoredAuthJson(jsonEncode(state.toJson()));
+      _persistAuthSession();
       return true;
     }
     try {
@@ -330,7 +408,7 @@ class AuthNotifier extends Notifier<AuthState> {
             entitlements: license.allowedFeatures,
             isLoading: false,
           );
-          saveStoredAuthJson(jsonEncode(state.toJson()));
+          _persistAuthSession();
           return true;
         }
         if (licCheck.expired || licCheck.reason == 'LICENSE_EXPIRED') {
@@ -438,7 +516,7 @@ class AuthNotifier extends Notifier<AuthState> {
       entitlements: license.allowedFeatures,
       isLoading: false,
     );
-    saveStoredAuthJson(jsonEncode(state.toJson()));
+    _persistAuthSession();
     return true;
   }
 
@@ -539,7 +617,7 @@ class AuthNotifier extends Notifier<AuthState> {
         eradGracePeriodHours: (synced['gracePeriodHours'] as num?)?.toInt() ?? state.eradGracePeriodHours,
         entitlements: rawEntitlements.map((k, v) => MapEntry(k, v == true)),
       );
-      saveStoredAuthJson(jsonEncode(state.toJson()));
+      _persistAuthSession();
       return true;
     } catch (_) {
       return false;
@@ -582,7 +660,7 @@ class AuthNotifier extends Notifier<AuthState> {
       eradGracePeriodHours: (eradSub?['gracePeriodHours'] as num?)?.toInt() ?? 72,
       isLoading: false,
     );
-    saveStoredAuthJson(jsonEncode(state.toJson()));
+    _persistAuthSession();
   }
 
   /// Authenticates via Supabase Auth password grant (e.g., platform admin or online SaaS owner).
@@ -656,7 +734,7 @@ class AuthNotifier extends Notifier<AuthState> {
         entitlements: const {'pos': true, 'inventory': true, 'reports': true},
         isLoading: false,
       );
-      saveStoredAuthJson(jsonEncode(state.toJson()));
+      _persistAuthSession();
       return true;
     }
 
@@ -683,7 +761,7 @@ class AuthNotifier extends Notifier<AuthState> {
         pendingApprovalNotice: 'PENDING_APPROVAL',
         isLoading: false,
       );
-      saveStoredAuthJson(jsonEncode(state.toJson()));
+      _persistAuthSession();
       return true;
     }
 
@@ -782,7 +860,7 @@ class AuthNotifier extends Notifier<AuthState> {
       entitlements: licCheck.valid ? (lic?.allowedFeatures ?? const {}) : const {},
       isLoading: false,
     );
-    saveStoredAuthJson(jsonEncode(state.toJson()));
+    _persistAuthSession();
     return true;
   }
 
@@ -803,7 +881,7 @@ class AuthNotifier extends Notifier<AuthState> {
       permissions: const ['*'],
     );
     state = state.copyWith(needsOfflineSetup: false, error: null);
-    saveStoredAuthJson(jsonEncode(state.toJson()));
+    _persistAuthSession();
   }
 
   /// Refreshes approval status for a signed-in Supabase user on `/pending-approval`.
@@ -886,7 +964,7 @@ class AuthNotifier extends Notifier<AuthState> {
         data: {'currentPassword': currentPassword, 'newPassword': newPassword},
       );
       state = state.copyWith(isLoading: false, mustChangePassword: false, error: null);
-      saveStoredAuthJson(jsonEncode(state.toJson()));
+      _persistAuthSession();
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -1047,7 +1125,7 @@ class AuthNotifier extends Notifier<AuthState> {
         refreshToken: nextRefresh,
         error: null,
       );
-      saveStoredAuthJson(jsonEncode(state.toJson()));
+      _persistAuthSession();
       return nextToken;
     } catch (_) {
       clearExpiredSession();
@@ -1066,6 +1144,7 @@ class AuthNotifier extends Notifier<AuthState> {
     final token = state.accessToken;
     final wasEradManaged = state.isEradManaged;
     clearStoredAuthJson();
+    ref.read(biometricLockProvider.notifier).forceUnlockForLogout();
     state = const AuthState();
     if (token != null && token.isNotEmpty) {
       try {

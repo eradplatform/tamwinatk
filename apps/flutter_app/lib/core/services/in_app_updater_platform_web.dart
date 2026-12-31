@@ -11,7 +11,7 @@ class WebInAppUpdaterPlatform implements InAppUpdaterPlatform {
   bool get supportsDirectDownloadInstall => true;
 
   @override
-  Future<String> getInstalledVersion() async => '1.0.0';
+  Future<String> getInstalledVersion() async => '1.0.1';
 
   @override
   Future<String> resolveDownloadPath(String fileName) async => fileName;

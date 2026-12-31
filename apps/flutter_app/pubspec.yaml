@@ -1,7 +1,7 @@
 name: grocery_erp
 description: Universal Grocery ERP - Cross-platform Flutter Application
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -37,6 +37,7 @@ dependencies:
   speech_to_text: ^7.0.0
   image_picker: ^1.1.2
   llama_flutter_android: ^0.2.6
+  local_auth: ^2.3.0
 
 dev_dependencies:
   flutter_test:

@@ -34,7 +34,13 @@ class IoAiFileHelper implements AiFileHelper {
   @override
   Future<void> rename(String from, String to) async {
     await deleteIfExists(to);
-    await File(from).rename(to);
+    final src = File(from);
+    try {
+      await src.rename(to);
+    } on FileSystemException {
+      await src.copy(to);
+      await src.delete();
+    }
   }
 
   @override
@@ -49,16 +55,21 @@ class IoAiFileHelper implements AiFileHelper {
     if (!await f.parent.exists()) {
       await f.parent.create(recursive: true);
     }
-    final sink = f.openWrite(mode: append ? FileMode.append : FileMode.write);
+    // RandomAccessFile with awaited writeFrom enforces strict backpressure so large
+    // 500MB+ GGUF downloads never buffer unbounded chunks in RAM and trigger OS OOM kills.
+    final raf = await f.open(
+      mode: append ? FileMode.append : FileMode.writeOnly,
+    );
     try {
       await for (final chunk in stream) {
         if (isCancelled()) break;
-        sink.add(chunk);
+        if (chunk.isEmpty) continue;
+        await raf.writeFrom(chunk);
         onBytes(chunk.length);
       }
-      await sink.flush();
+      await raf.flush();
     } finally {
-      await sink.close();
+      await raf.close();
     }
   }
 }

@@ -224,8 +224,9 @@ class AiModelManagerNotifier extends Notifier<AiModelManagerState> {
 
     if (await _files.exists(gguf)) {
       final size = await _files.length(gguf);
+      final minValidBytes = (model.expectedSizeBytes * 0.80).round();
       final validHeader = await _runtime.verifyGgufMagicHeader(gguf);
-      if (!validHeader) {
+      if (!validHeader || size < minValidBytes) {
         state = state.copyWith(
           status: AiModelStatus.modelCorrupted,
           downloadedBytes: size,
@@ -331,7 +332,17 @@ class AiModelManagerNotifier extends Notifier<AiModelManagerState> {
         ),
       );
 
-      final isResumed = response.statusCode == 206 && existingBytes > 0;
+      final statusCode = response.statusCode ?? 0;
+      if (statusCode != 200 && statusCode != 206) {
+        throw StateError('HTTP $statusCode while downloading model');
+      }
+      final contentType =
+          (response.headers.value(Headers.contentTypeHeader) ?? '').toLowerCase();
+      if (contentType.contains('text/html') || contentType.contains('application/json')) {
+        throw StateError('Invalid model response ($contentType)');
+      }
+
+      final isResumed = statusCode == 206 && existingBytes > 0;
       if (!isResumed) {
         existingBytes = 0;
       }
@@ -346,6 +357,7 @@ class AiModelManagerNotifier extends Notifier<AiModelManagerState> {
 
       int current = existingBytes;
       state = state.copyWith(downloadedBytes: current, totalBytes: total);
+      var lastUiEmit = DateTime.fromMillisecondsSinceEpoch(0);
 
       await _files.appendStreamToFile(
         stream: response.data!.stream,
@@ -353,13 +365,17 @@ class AiModelManagerNotifier extends Notifier<AiModelManagerState> {
         append: isResumed,
         onBytes: (delta) {
           current += delta;
-          state = state.copyWith(downloadedBytes: current, totalBytes: total);
+          final now = DateTime.now();
+          if (now.difference(lastUiEmit).inMilliseconds >= 200 || current >= total) {
+            lastUiEmit = now;
+            state = state.copyWith(downloadedBytes: current, totalBytes: total);
+          }
         },
         isCancelled: () => _cancelToken?.isCancelled == true,
       );
 
       if (_pauseRequested) {
-        state = state.copyWith(status: AiModelStatus.paused);
+        state = state.copyWith(status: AiModelStatus.paused, downloadedBytes: current, totalBytes: total);
         return;
       }
       if (_cancelToken?.isCancelled == true) {
@@ -367,6 +383,19 @@ class AiModelManagerNotifier extends Notifier<AiModelManagerState> {
         state = state.copyWith(
           status: AiModelStatus.downloadAvailable,
           downloadedBytes: 0,
+        );
+        return;
+      }
+
+      final finalPartLen = await _files.length(part);
+      final minAcceptable =
+          contentLen > 0 ? (total * 0.98).round() : (model.expectedSizeBytes * 0.80).round();
+      if (finalPartLen < minAcceptable) {
+        state = state.copyWith(
+          status: AiModelStatus.paused,
+          downloadedBytes: finalPartLen,
+          totalBytes: total,
+          errorMessage: 'انقطع التنزيل قبل الاكتمال. اضغط استئناف التنزيل لإكماله.',
         );
         return;
       }
@@ -384,8 +413,8 @@ class AiModelManagerNotifier extends Notifier<AiModelManagerState> {
 
       state = state.copyWith(
         status: AiModelStatus.downloadCompleted,
-        downloadedBytes: current,
-        totalBytes: current,
+        downloadedBytes: finalPartLen,
+        totalBytes: finalPartLen,
         localFilePath: gguf,
         clearError: true,
       );
@@ -431,25 +460,30 @@ class AiModelManagerNotifier extends Notifier<AiModelManagerState> {
   }
 
   Future<void> loadDownloadedModel() async {
-    if (state.aiDisabled) return;
+    if (state.aiDisabled || state.status == AiModelStatus.loading) return;
     final model = state.selectedModel;
     final mem = await _runtime.getDeviceMemoryInfo();
-    if (mem.availableRamMb < model.requiredAvailableRamMb) {
+    final safeHeadroomMb = model.requiredAvailableRamMb + 150;
+    if (mem.availableRamMb < safeHeadroomMb) {
       state = state.copyWith(
         status: AiModelStatus.insufficientMemory,
         memoryInfo: mem,
         errorMessage:
-            'الذاكرة المتاحة (${mem.availableRamMb} MB) أقل من المطلوب للنموذج (${model.requiredAvailableRamMb} MB).',
+            'الذاكرة المتاحة (${mem.availableRamMb} MB) أقل من المطلوب الآمن لتشغيل النموذج ($safeHeadroomMb MB).',
       );
       return;
     }
 
     final gguf = await _ggufPath(model.id);
-    if (!await _files.exists(gguf) || !await _runtime.verifyGgufMagicHeader(gguf)) {
+    final fileBytes = await _files.length(gguf);
+    final minValidBytes = (model.expectedSizeBytes * 0.80).round();
+    if (!await _files.exists(gguf) ||
+        fileBytes < minValidBytes ||
+        !await _runtime.verifyGgufMagicHeader(gguf)) {
       state = state.copyWith(
         status: AiModelStatus.modelCorrupted,
         memoryInfo: mem,
-        errorMessage: 'النموذج غير موجود أو تالف.',
+        errorMessage: 'النموذج غير مكتمل أو تالف. يرجى حذفه وإعادة التنزيل.',
       );
       return;
     }
@@ -462,10 +496,13 @@ class AiModelManagerNotifier extends Notifier<AiModelManagerState> {
 
     final sw = Stopwatch()..start();
     try {
+      final ctxSize = mem.totalRamMb >= 6000 ? 1536 : 1024;
+      final threads = mem.totalRamMb >= 6000 ? 4 : 2;
       await _runtime.loadModel(
         modelPath: gguf,
-        threads: 4,
-        contextSize: 2048,
+        threads: threads,
+        contextSize: ctxSize,
+        gpuLayers: 0,
       );
       sw.stop();
       state = state.copyWith(

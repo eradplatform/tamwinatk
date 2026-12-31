@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,10 +7,12 @@ import '../../../core/widgets/tamwinatak_brand_mark.dart';
 import '../../../core/l10n/erp_strings.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/providers/workspace_provider.dart';
+import '../../../core/services/biometric_auth_service.dart';
 import '../../../core/services/in_app_updater_platform.dart';
 import '../../../core/services/in_app_updater_service.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/widgets/customize_panel.dart';
+import '../../auth/presentation/auth_provider.dart';
 
 /// Fetches company key/value settings from GET /settings.
 final systemSettingsProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
@@ -436,6 +439,76 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                   isDark ? ThemeMode.dark : ThemeMode.light;
                             },
                           ),
+                          const Divider(height: 1),
+                          Consumer(
+                            builder: (ctx, innerRef, _) {
+                              final bio = innerRef.watch(biometricLockProvider);
+                              return SwitchListTile(
+                                secondary: Icon(
+                                  Icons.fingerprint_rounded,
+                                  color: ErpColors.primaryOf(ctx),
+                                ),
+                                title: Text(
+                                  strings.t(
+                                    'Fingerprint / Biometric Unlock',
+                                    'فتح النظام بالبصمة / Face ID',
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  bio.hardwareChecked && !bio.hardwareSupported
+                                      ? strings.t(
+                                          'Not available or not configured on this device',
+                                          'غير متوفرة أو غير مفعلة في إعدادات هذا الجهاز',
+                                        )
+                                      : strings.t(
+                                          'Require fingerprint on launch & enable quick biometric sign-in',
+                                          'طلب البصمة عند فتح التطبيق وتفعيل الدخول السريع بالبصمة',
+                                        ),
+                                ),
+                                value: bio.enabled,
+                                onChanged: (enable) async {
+                                  final authJson = jsonEncode(
+                                    innerRef.read(authProvider).toJson(),
+                                  );
+                                  final ok = await innerRef
+                                      .read(biometricLockProvider.notifier)
+                                      .setEnabled(
+                                        enable: enable,
+                                        localizedReason: strings.t(
+                                          'Verify your fingerprint to update Tamwinatak biometric lock',
+                                          'تحقق من بصمتك لتعديل قفل نظام تمويناتك',
+                                        ),
+                                        currentAuthJson: authJson,
+                                      );
+                                  if (!ctx.mounted) return;
+                                  final msg = ok
+                                      ? (enable
+                                          ? strings.t(
+                                              'Biometric unlock enabled',
+                                              'تم تفعيل فتح النظام بالبصمة بنجاح',
+                                            )
+                                          : strings.t(
+                                              'Biometric unlock disabled',
+                                              'تم إيقاف القفل بالبصمة',
+                                            ))
+                                      : (innerRef
+                                              .read(biometricLockProvider)
+                                              .errorMessage ??
+                                          strings.t(
+                                            'Biometric verification failed',
+                                            'تعذر التحقق من البصمة',
+                                          ));
+                                  ErpToast.show(
+                                    ctx,
+                                    msg,
+                                    tone: ok
+                                        ? ErpBadgeTone.success
+                                        : ErpBadgeTone.warning,
+                                  );
+                                },
+                              );
+                            },
+                          ),
                         ],
                       ),
                     ),
@@ -796,6 +869,10 @@ class _InAppUpdateCard extends ConsumerWidget {
           strings.t('Downloading...', 'جاري التحميل...'),
           ErpBadgeTone.primary,
         ),
+      InAppUpdatePhase.readyToInstall => (
+          strings.t('Ready to Install', 'جاهز للتثبيت'),
+          ErpBadgeTone.success,
+        ),
       InAppUpdatePhase.permissionRequired => (
           strings.t('Permission Needed', 'مطلوب إذن التثبيت'),
           ErpBadgeTone.warning,
@@ -942,7 +1019,30 @@ class _InAppUpdateCard extends ConsumerWidget {
               ),
             ),
           ],
-          const SizedBox(height: ErpSpacing.md),
+          const SizedBox(height: ErpSpacing.sm),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(
+              strings.t(
+                'Auto-check & download updates in background',
+                'التحقق وتحميل التحديثات تلقائياً في الخلفية',
+              ),
+              style: ErpTypography.body(context),
+            ),
+            subtitle: Text(
+              strings.t(
+                'Automatically downloads the latest patch in the background; Windows installs silently and Android opens the 1-tap installer.',
+                'يحمل أحدث إصدار تلقائياً في الخلفية؛ على ويندوز يثبت بصمت ويعيد التشغيل، وعلى أندرويد يفتح التثبيت الفوري.',
+              ),
+              style: ErpTypography.micro(context),
+            ),
+            value: state.autoUpdateEnabled,
+            onChanged: state.isBusy
+                ? null
+                : (v) => notifier.setAutoUpdateEnabled(v),
+          ),
+          const SizedBox(height: ErpSpacing.sm),
           Wrap(
             spacing: ErpSpacing.xs,
             runSpacing: ErpSpacing.xs,
@@ -966,7 +1066,16 @@ class _InAppUpdateCard extends ConsumerWidget {
                   icon: Icons.install_mobile_rounded,
                   onPressed: notifier.retryInstallDownloaded,
                 ),
-              ] else
+              ] else if (state.phase == InAppUpdatePhase.readyToInstall)
+                ErpButton(
+                  label: strings.t(
+                    'Install Update v${release?.version ?? state.currentVersion}',
+                    'تثبيت التحديث الجاهز v${release?.version ?? state.currentVersion}',
+                  ),
+                  icon: Icons.install_mobile_rounded,
+                  onPressed: notifier.retryInstallDownloaded,
+                )
+              else
                 ErpButton(
                   label: isWeb
                       ? strings.t('Apply Web Update', 'تحديث وتنشيط النظام')
